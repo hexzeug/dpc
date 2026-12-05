@@ -29,6 +29,15 @@ impl Serial {
             Op::Vreg(uid) => self.write_uid(uid),
         }
     }
+
+    fn write_ty(&mut self, ty: Ty) {
+        match ty {
+            Ty::I1 => write!(self.buf, "i1").unwrap(),
+            Ty::I8 => write!(self.buf, "i8").unwrap(),
+            Ty::I32 => write!(self.buf, "i32").unwrap(),
+            Ty::Ptr => write!(self.buf, "ptr").unwrap(),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -61,5 +70,33 @@ mod tests {
         let mut ser = Serial::new();
         ser.write_op(Op::Vreg(Uid("t1")));
         assert_eq!(ser.buf, "%t1");
+    }
+
+    #[test]
+    fn test_ty_i1() {
+        let mut ser = Serial::new();
+        ser.write_ty(Ty::I1);
+        assert_eq!(ser.buf, "i1");
+    }
+
+    #[test]
+    fn test_ty_i8() {
+        let mut ser = Serial::new();
+        ser.write_ty(Ty::I8);
+        assert_eq!(ser.buf, "i8");
+    }
+
+    #[test]
+    fn test_ty_i32() {
+        let mut ser = Serial::new();
+        ser.write_ty(Ty::I32);
+        assert_eq!(ser.buf, "i32");
+    }
+
+    #[test]
+    fn test_ty_ptr() {
+        let mut ser = Serial::new();
+        ser.write_ty(Ty::Ptr);
+        assert_eq!(ser.buf, "ptr");
     }
 }
