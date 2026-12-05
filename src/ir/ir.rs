@@ -1,13 +1,13 @@
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Uid(pub &'static str);
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Gid(pub &'static str);
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Lbl(pub &'static str);
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Ty {
     I1,
     I8,
@@ -15,13 +15,13 @@ pub enum Ty {
     Ptr,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Ft {
     rt: Ty,
     ps: Vec<Ty>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Op {
     I1(bool),
     I8(i8),
@@ -29,7 +29,7 @@ pub enum Op {
     Vreg(Uid),
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Bo {
     Add,
     Sub,
@@ -38,7 +38,7 @@ pub enum Bo {
     Mod,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Co {
     Lt,
     Le,
@@ -48,7 +48,7 @@ pub enum Co {
     Gt,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Is {
     Bop { op: Bo, ty: Ty, l: Op, r: Op },
     Cmp { op: Co, ty: Ty, l: Op, r: Op },
@@ -59,33 +59,33 @@ pub enum Is {
     Phi { ty: Ty, vs: Vec<(Op, Lbl)> },
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Tm {
     Ret { ty: Ty, v: Op },
     Jmp { lbl: Lbl },
     Br { c: Op, t: Lbl, e: Lbl },
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Bb {
     is: Vec<Is>,
     tm: Tm,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Fb {
     s: Bb,
     bs: Vec<(Lbl, Bb)>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Fn {
     ty: Ft,
     ps: Vec<Uid>,
     fb: Fb,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Prog {
     fdefs: Vec<(Gid, Fn)>,
 }
