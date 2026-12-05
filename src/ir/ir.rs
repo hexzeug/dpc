@@ -1,0 +1,91 @@
+#[derive(Debug)]
+pub struct Uid(pub &'static str);
+
+#[derive(Debug)]
+pub struct Gid(pub &'static str);
+
+#[derive(Debug)]
+pub struct Lbl(pub &'static str);
+
+#[derive(Debug)]
+pub enum Ty {
+    I1,
+    I8,
+    I32,
+    Ptr,
+}
+
+#[derive(Debug)]
+pub struct Ft {
+    rt: Ty,
+    ps: Vec<Ty>,
+}
+
+#[derive(Debug)]
+pub enum Op {
+    I1(bool),
+    I8(i8),
+    I32(i32),
+    Vreg(Uid),
+}
+
+#[derive(Debug)]
+pub enum Bo {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+}
+
+#[derive(Debug)]
+pub enum Co {
+    Lt,
+    Le,
+    Eq,
+    Ne,
+    Ge,
+    Gt,
+}
+
+#[derive(Debug)]
+pub enum Is {
+    Bop { op: Bo, ty: Ty, l: Op, r: Op },
+    Cmp { op: Co, ty: Ty, l: Op, r: Op },
+    Alloca { ty: Ty },
+    Ld { ty: Ty, v: Op },
+    St { ty: Ty, p: Op, v: Op },
+    Cal { rt: Ty, f: Op, ps: Vec<(Ty, Op)> },
+    Phi { ty: Ty, vs: Vec<(Op, Lbl)> },
+}
+
+#[derive(Debug)]
+pub enum Tm {
+    Ret { ty: Ty, v: Op },
+    Jmp { lbl: Lbl },
+    Br { c: Op, t: Lbl, e: Lbl },
+}
+
+#[derive(Debug)]
+pub struct Bb {
+    is: Vec<Is>,
+    tm: Tm,
+}
+
+#[derive(Debug)]
+pub struct Fb {
+    s: Bb,
+    bs: Vec<(Lbl, Bb)>,
+}
+
+#[derive(Debug)]
+pub struct Fn {
+    ty: Ft,
+    ps: Vec<Uid>,
+    fb: Fb,
+}
+
+#[derive(Debug)]
+pub struct Prog {
+    fdefs: Vec<(Gid, Fn)>,
+}

@@ -1,3 +1,3 @@
 fn main() {
-    dpc::ir::test();
+    println!("Hello world!");
 }
