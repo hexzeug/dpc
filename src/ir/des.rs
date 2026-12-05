@@ -4,16 +4,28 @@ use lexgen::lexer;
 use lexgen_util::Loc;
 use thiserror::Error;
 
+use crate::ir::des::DeserError::ParsingError;
+
 use super::ir;
 
 #[derive(Debug)]
 enum Token {
+    // identifiers
     Uid(&'static str),
+    // literals
     IntLit(&'static str),
+    // punctuation
+    Comma,
+    // keywords
     I1,
     I8,
     I32,
     Ptr,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
 }
 
 #[derive(Debug, Error)]
@@ -41,6 +53,12 @@ lexer!(
         "i8" = Token::I8,
         "i32" = Token::I32,
         "ptr" = Token::Ptr,
+        "add" = Token::Add,
+        "sub" = Token::Sub,
+        "mul" = Token::Mul,
+        "div" = Token::Div,
+        "mod" = Token::Mod,
+        ',' = Token::Comma,
         '%' $id => |lexer| {
             let uid: String = lexer.match_().chars().skip(1).collect();
             lexer.return_(Token::Uid(Box::leak(uid.into_boxed_str())))
@@ -76,6 +94,13 @@ impl<'a> Deser<'a> {
         }
     }
 
+    fn parse_comma(&mut self) -> Result<(), DeserError> {
+        match self.next_token()? {
+            Token::Comma => Ok(()),
+            t => Err(ParsingError(t, self.loc)),
+        }
+    }
+
     fn parse_op(&mut self, ty: ir::Ty) -> Result<ir::Op, DeserError> {
         match self.next_token()? {
             Token::Uid(uid) => Ok(ir::Op::Vreg(ir::Uid(uid))),
@@ -107,6 +132,26 @@ impl<'a> Deser<'a> {
             Token::Ptr => Ok(ir::Ty::Ptr),
             t => Err(DeserError::ParsingError(t, self.loc)),
         }
+    }
+
+    fn parse_is(&mut self) -> Result<ir::Is, DeserError> {
+        match self.next_token()? {
+            Token::Add => self.parse_bop(ir::Bo::Add),
+            Token::Sub => self.parse_bop(ir::Bo::Sub),
+            Token::Mul => self.parse_bop(ir::Bo::Mul),
+            Token::Div => self.parse_bop(ir::Bo::Div),
+            Token::Mod => self.parse_bop(ir::Bo::Mod),
+            t => Err(DeserError::ParsingError(t, self.loc)),
+        }
+    }
+
+    fn parse_bop(&mut self, bo: ir::Bo) -> Result<ir::Is, DeserError> {
+        let ty = self.parse_ty()?;
+        self.parse_comma()?;
+        let l = self.parse_op(ty)?;
+        self.parse_comma()?;
+        let r = self.parse_op(ty)?;
+        Ok(ir::Is::Bop { op: bo, ty, l, r })
     }
 }
 
@@ -163,5 +208,20 @@ mod tests {
     fn test_ty_ptr() {
         let mut deser = Deser::new("ptr");
         assert_eq!(deser.parse_ty().unwrap(), ir::Ty::Ptr);
+    }
+
+    #[test]
+    fn test_is_add() {
+        let mut deser = Deser::new("sub i32, %t1, 4");
+        let is = deser.parse_is().unwrap();
+        assert_eq!(
+            is,
+            ir::Is::Bop {
+                op: ir::Bo::Sub,
+                ty: ir::Ty::I32,
+                l: ir::Op::Vreg(ir::Uid("t1")),
+                r: ir::Op::I32(4)
+            }
+        )
     }
 }

@@ -38,6 +38,31 @@ impl Serial {
             Ty::Ptr => write!(self.buf, "ptr").unwrap(),
         }
     }
+
+    fn write_bo(&mut self, bo: Bo) {
+        match bo {
+            Bo::Add => write!(self.buf, "add").unwrap(),
+            Bo::Sub => write!(self.buf, "sub").unwrap(),
+            Bo::Mul => write!(self.buf, "mul").unwrap(),
+            Bo::Div => write!(self.buf, "div").unwrap(),
+            Bo::Mod => write!(self.buf, "mod").unwrap(),
+        }
+    }
+
+    fn write_is(&mut self, is: Is) {
+        match is {
+            Is::Bop { op, ty, l, r } => {
+                self.write_bo(op);
+                write!(self.buf, " ").unwrap();
+                self.write_ty(ty);
+                write!(self.buf, ", ").unwrap();
+                self.write_op(l);
+                write!(self.buf, ", ").unwrap();
+                self.write_op(r);
+            }
+            _ => todo!(),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -98,5 +123,17 @@ mod tests {
         let mut ser = Serial::new();
         ser.write_ty(Ty::Ptr);
         assert_eq!(ser.buf, "ptr");
+    }
+
+    #[test]
+    fn test_is_bop() {
+        let mut ser = Serial::new();
+        ser.write_is(Is::Bop {
+            op: Bo::Add,
+            ty: Ty::I32,
+            l: Op::Vreg(Uid("t1")),
+            r: Op::I32(4),
+        });
+        assert_eq!(ser.buf, "add i32, %t1, 4");
     }
 }
