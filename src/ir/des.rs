@@ -33,6 +33,9 @@ enum Token {
     Ne,
     Ge,
     Gt,
+    Alloca,
+    Load,
+    Store,
 }
 
 #[derive(Debug, Error)]
@@ -72,6 +75,9 @@ lexer!(
         "ne" = Token::Ne,
         "ge" = Token::Ge,
         "gt" = Token::Gt,
+        "alloca" = Token::Alloca,
+        "load" = Token::Load,
+        "store" = Token::Store,
         ',' = Token::Comma,
         '%' $id => |lexer| {
             let uid: String = lexer.match_().chars().skip(1).collect();
@@ -131,7 +137,7 @@ impl<'a> Deser<'a> {
         match self.token()? {
             Token::Uid(uid) => {
                 self.advance();
-                Ok(ir::Op::Vreg(ir::Uid(uid)))
+                Ok(ir::Op::Vreg(ir::Lid(uid)))
             }
             Token::IntLit(s) => {
                 self.advance();
@@ -250,6 +256,28 @@ impl<'a> Deser<'a> {
                 let r = self.parse_op(ty)?;
                 Ok(Some(ir::Is::Cmp { op: co, ty, l, r }))
             }
+            Token::Alloca => {
+                self.advance();
+                let ty = self.parse_ty()?;
+                Ok(Some(ir::Is::Alloca { ty }))
+            }
+            Token::Load => {
+                self.advance();
+                let ty = self.parse_ty()?;
+                self.consume(Token::Comma)?;
+                self.consume(Token::Ptr)?;
+                let p = self.parse_op(ir::Ty::Ptr)?;
+                Ok(Some(ir::Is::Ld { ty, p }))
+            }
+            Token::Store => {
+                self.advance();
+                let ty = self.parse_ty()?;
+                let v = self.parse_op(ty)?;
+                self.consume(Token::Comma)?;
+                self.consume(Token::Ptr)?;
+                let p = self.parse_op(ir::Ty::Ptr)?;
+                Ok(Some(ir::Is::St { ty, v, p }))
+            }
             _ => Ok(None),
         }
     }
@@ -257,6 +285,8 @@ impl<'a> Deser<'a> {
 
 #[cfg(test)]
 mod tests {
+    use crate::ir::des;
+
     use super::*;
 
     #[test]
@@ -264,7 +294,7 @@ mod tests {
         let mut deser = Deser::new("%t1");
         assert_eq!(
             deser.parse_op(ir::Ty::Ptr).unwrap(),
-            ir::Op::Vreg(ir::Uid("t1"))
+            ir::Op::Vreg(ir::Lid("t1"))
         );
     }
 
@@ -319,7 +349,7 @@ mod tests {
             ir::Is::Bop {
                 op: ir::Bo::Sub,
                 ty: ir::Ty::I32,
-                l: ir::Op::Vreg(ir::Uid("t1")),
+                l: ir::Op::Vreg(ir::Lid("t1")),
                 r: ir::Op::I32(4)
             }
         )
@@ -336,6 +366,40 @@ mod tests {
                 ty: ir::Ty::I32,
                 l: ir::Op::I32(6),
                 r: ir::Op::I32(7)
+            }
+        )
+    }
+
+    #[test]
+    fn test_is_alloca() {
+        let mut deser = Deser::new("alloca i8");
+        let is = deser.try_parse_is().unwrap().unwrap();
+        assert_eq!(is, ir::Is::Alloca { ty: ir::Ty::I8 })
+    }
+
+    #[test]
+    fn test_is_ld() {
+        let mut deser = Deser::new("load i32, ptr %t1");
+        let is = deser.try_parse_is().unwrap().unwrap();
+        assert_eq!(
+            is,
+            ir::Is::Ld {
+                ty: ir::Ty::I32,
+                p: ir::Op::Vreg(ir::Lid("t1"))
+            }
+        )
+    }
+
+    #[test]
+    fn test_is_st() {
+        let mut deser = Deser::new("store i32 67, ptr %t1");
+        let is = deser.try_parse_is().unwrap().unwrap();
+        assert_eq!(
+            is,
+            ir::Is::St {
+                ty: ir::Ty::I32,
+                v: ir::Op::I32(67),
+                p: ir::Op::Vreg(ir::Lid("t1"))
             }
         )
     }

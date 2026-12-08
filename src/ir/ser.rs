@@ -11,7 +11,7 @@ impl Serial {
         Self { buf: String::new() }
     }
 
-    fn write_uid(&mut self, uid: Uid) {
+    fn write_uid(&mut self, uid: Lid) {
         write!(self.buf, "%{}", uid.0).unwrap();
     }
 
@@ -81,6 +81,24 @@ impl Serial {
                 write!(self.buf, ", ").unwrap();
                 self.write_op(r);
             }
+            Is::Alloca { ty } => {
+                write!(self.buf, "alloca ").unwrap();
+                self.write_ty(ty);
+            }
+            Is::Ld { ty, p } => {
+                write!(self.buf, "load ").unwrap();
+                self.write_ty(ty);
+                write!(self.buf, ", ptr ").unwrap();
+                self.write_op(p);
+            }
+            Is::St { ty, v, p } => {
+                write!(self.buf, "store ").unwrap();
+                self.write_ty(ty);
+                write!(self.buf, " ").unwrap();
+                self.write_op(v);
+                write!(self.buf, ", ptr ").unwrap();
+                self.write_op(p);
+            }
             _ => todo!(),
         }
     }
@@ -114,7 +132,7 @@ mod tests {
     #[test]
     fn test_op_vreg() {
         let mut ser = Serial::new();
-        ser.write_op(Op::Vreg(Uid("t1")));
+        ser.write_op(Op::Vreg(Lid("t1")));
         assert_eq!(ser.buf, "%t1");
     }
 
@@ -152,7 +170,7 @@ mod tests {
         ser.write_is(Is::Bop {
             op: Bo::Add,
             ty: Ty::I32,
-            l: Op::Vreg(Uid("t1")),
+            l: Op::Vreg(Lid("t1")),
             r: Op::I32(4),
         });
         assert_eq!(ser.buf, "add i32 %t1, 4");
@@ -168,5 +186,33 @@ mod tests {
             r: Op::I32(1),
         });
         assert_eq!(ser.buf, "cmp eq i32 0, 1")
+    }
+
+    #[test]
+    fn test_is_alloca() {
+        let mut ser = Serial::new();
+        ser.write_is(Is::Alloca { ty: Ty::I32 });
+        assert_eq!(ser.buf, "alloca i32");
+    }
+
+    #[test]
+    fn test_is_ld() {
+        let mut ser = Serial::new();
+        ser.write_is(Is::Ld {
+            ty: Ty::I32,
+            p: Op::Vreg(Lid("t1")),
+        });
+        assert_eq!(ser.buf, "load i32, ptr %t1")
+    }
+
+    #[test]
+    fn test_is_st() {
+        let mut ser = Serial::new();
+        ser.write_is(Is::St {
+            ty: Ty::I8,
+            v: Op::I8(4),
+            p: Op::Vreg(Lid("t1")),
+        });
+        assert_eq!(ser.buf, "store i8 4, ptr %t1")
     }
 }

@@ -1,5 +1,5 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Uid(pub &'static str);
+pub struct Lid(pub &'static str);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Gid(pub &'static str);
@@ -26,7 +26,7 @@ pub enum Op {
     I1(bool),
     I8(i8),
     I32(i32),
-    Vreg(Uid),
+    Vreg(Lid),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,8 +53,8 @@ pub enum Is {
     Bop { op: Bo, ty: Ty, l: Op, r: Op },
     Cmp { op: Co, ty: Ty, l: Op, r: Op },
     Alloca { ty: Ty },
-    Ld { ty: Ty, v: Op },
-    St { ty: Ty, p: Op, v: Op },
+    Ld { ty: Ty, p: Op },
+    St { ty: Ty, v: Op, p: Op },
     Cal { rt: Ty, f: Op, ps: Vec<(Ty, Op)> },
     Phi { ty: Ty, vs: Vec<(Op, Lbl)> },
 }
@@ -81,7 +81,7 @@ pub struct Fb {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fn {
     ty: Ft,
-    ps: Vec<Uid>,
+    ps: Vec<Lid>,
     fb: Fb,
 }
 
