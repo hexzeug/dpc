@@ -4,6 +4,8 @@ use lexgen::lexer;
 use lexgen_util::Loc;
 use thiserror::Error;
 
+use crate::ir::des::DeserError::ParsingError;
+
 use super::ir;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +26,13 @@ enum Token {
     Mul,
     Div,
     Mod,
+    Cmp,
+    Lt,
+    Le,
+    Eq,
+    Ne,
+    Ge,
+    Gt,
 }
 
 #[derive(Debug, Error)]
@@ -56,6 +65,13 @@ lexer!(
         "mul" = Token::Mul,
         "div" = Token::Div,
         "mod" = Token::Mod,
+        "cmp" = Token::Cmp,
+        "lt" = Token::Lt,
+        "le" = Token::Le,
+        "eq" = Token::Eq,
+        "ne" = Token::Ne,
+        "ge" = Token::Ge,
+        "gt" = Token::Gt,
         ',' = Token::Comma,
         '%' $id => |lexer| {
             let uid: String = lexer.match_().chars().skip(1).collect();
@@ -167,11 +183,40 @@ impl<'a> Deser<'a> {
 
     fn parse_bop(&mut self, bo: ir::Bo) -> Result<ir::Is, DeserError> {
         let ty = self.parse_ty()?;
-        self.consume(Token::Comma)?;
         let l = self.parse_op(ty)?;
         self.consume(Token::Comma)?;
         let r = self.parse_op(ty)?;
         Ok(ir::Is::Bop { op: bo, ty, l, r })
+    }
+
+    fn parse_co(&mut self) -> Result<ir::Co, DeserError> {
+        match self.token()? {
+            Token::Lt => {
+                self.advance();
+                Ok(ir::Co::Lt)
+            }
+            Token::Le => {
+                self.advance();
+                Ok(ir::Co::Le)
+            }
+            Token::Eq => {
+                self.advance();
+                Ok(ir::Co::Eq)
+            }
+            Token::Ne => {
+                self.advance();
+                Ok(ir::Co::Ne)
+            }
+            Token::Ge => {
+                self.advance();
+                Ok(ir::Co::Ge)
+            }
+            Token::Gt => {
+                self.advance();
+                Ok(ir::Co::Gt)
+            }
+            t => Err(ParsingError(t, self.start_loc()?)),
+        }
     }
 
     fn try_parse_is(&mut self) -> Result<Option<ir::Is>, DeserError> {
@@ -196,7 +241,16 @@ impl<'a> Deser<'a> {
                 self.advance();
                 Ok(Some(self.parse_bop(ir::Bo::Mod)?))
             }
-            t => Ok(None),
+            Token::Cmp => {
+                self.advance();
+                let co = self.parse_co()?;
+                let ty = self.parse_ty()?;
+                let l = self.parse_op(ty)?;
+                self.consume(Token::Comma)?;
+                let r = self.parse_op(ty)?;
+                Ok(Some(ir::Is::Cmp { op: co, ty, l, r }))
+            }
+            _ => Ok(None),
         }
     }
 }
@@ -257,8 +311,8 @@ mod tests {
     }
 
     #[test]
-    fn test_is_add() {
-        let mut deser = Deser::new("sub i32, %t1, 4");
+    fn test_is_sub() {
+        let mut deser = Deser::new("sub i32 %t1, 4");
         let is = deser.try_parse_is().unwrap().unwrap();
         assert_eq!(
             is,
@@ -267,6 +321,21 @@ mod tests {
                 ty: ir::Ty::I32,
                 l: ir::Op::Vreg(ir::Uid("t1")),
                 r: ir::Op::I32(4)
+            }
+        )
+    }
+
+    #[test]
+    fn test_is_cmp() {
+        let mut deser = Deser::new("cmp gt i32 6, 7");
+        let is = deser.try_parse_is().unwrap().unwrap();
+        assert_eq!(
+            is,
+            ir::Is::Cmp {
+                op: ir::Co::Gt,
+                ty: ir::Ty::I32,
+                l: ir::Op::I32(6),
+                r: ir::Op::I32(7)
             }
         )
     }

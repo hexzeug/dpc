@@ -49,13 +49,34 @@ impl Serial {
         }
     }
 
+    fn write_co(&mut self, co: Co) {
+        match co {
+            Co::Lt => write!(self.buf, "lt").unwrap(),
+            Co::Le => write!(self.buf, "le").unwrap(),
+            Co::Eq => write!(self.buf, "eq").unwrap(),
+            Co::Ne => write!(self.buf, "ne").unwrap(),
+            Co::Ge => write!(self.buf, "ge").unwrap(),
+            Co::Gt => write!(self.buf, "gt").unwrap(),
+        }
+    }
+
     fn write_is(&mut self, is: Is) {
         match is {
             Is::Bop { op, ty, l, r } => {
                 self.write_bo(op);
                 write!(self.buf, " ").unwrap();
                 self.write_ty(ty);
+                write!(self.buf, " ").unwrap();
+                self.write_op(l);
                 write!(self.buf, ", ").unwrap();
+                self.write_op(r);
+            }
+            Is::Cmp { op, ty, l, r } => {
+                write!(self.buf, "cmp ").unwrap();
+                self.write_co(op);
+                write!(self.buf, " ").unwrap();
+                self.write_ty(ty);
+                write!(self.buf, " ").unwrap();
                 self.write_op(l);
                 write!(self.buf, ", ").unwrap();
                 self.write_op(r);
@@ -134,6 +155,18 @@ mod tests {
             l: Op::Vreg(Uid("t1")),
             r: Op::I32(4),
         });
-        assert_eq!(ser.buf, "add i32, %t1, 4");
+        assert_eq!(ser.buf, "add i32 %t1, 4");
+    }
+
+    #[test]
+    fn test_is_cmp() {
+        let mut ser = Serial::new();
+        ser.write_is(Is::Cmp {
+            op: Co::Eq,
+            ty: Ty::I32,
+            l: Op::I32(0),
+            r: Op::I32(1),
+        });
+        assert_eq!(ser.buf, "cmp eq i32 0, 1")
     }
 }
