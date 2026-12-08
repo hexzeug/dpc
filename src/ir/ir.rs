@@ -27,6 +27,7 @@ pub enum Op {
     I8(i8),
     I32(i32),
     Vreg(Lid),
+    Glob(Gid),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

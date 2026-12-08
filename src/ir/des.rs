@@ -11,11 +11,14 @@ use super::ir;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Token {
     // identifiers
-    Uid(&'static str),
+    Lid(&'static str),
+    Gid(&'static str),
     // literals
     IntLit(&'static str),
     // punctuation
     Comma,
+    Lparen,
+    Rparen,
     // keywords
     I1,
     I8,
@@ -36,6 +39,7 @@ enum Token {
     Alloca,
     Load,
     Store,
+    Call,
 }
 
 #[derive(Debug, Error)]
@@ -53,7 +57,7 @@ pub enum DeserError {
 lexer!(
     Lexer -> Token;
 
-    let id = ['a' - 'z' 'A' - 'Z' '0' - '9' '_' '$']+;
+    let id = ['a' - 'z' 'A' - 'Z' '0' - '9' '_' '$' '.']+;
     let whitespace = [' ' '\t'];
     let newline = '\n' | "\r\n";
 
@@ -78,10 +82,17 @@ lexer!(
         "alloca" = Token::Alloca,
         "load" = Token::Load,
         "store" = Token::Store,
+        "call" = Token::Call,
         ',' = Token::Comma,
+        '(' = Token::Lparen,
+        ')' = Token::Rparen,
         '%' $id => |lexer| {
-            let uid: String = lexer.match_().chars().skip(1).collect();
-            lexer.return_(Token::Uid(Box::leak(uid.into_boxed_str())))
+            let id: String = lexer.match_().chars().skip(1).collect();
+            lexer.return_(Token::Lid(Box::leak(id.into_boxed_str())))
+        },
+        '@' $id => |lexer| {
+            let id: String = lexer.match_().chars().skip(1).collect();
+            lexer.return_(Token::Gid(Box::leak(id.into_boxed_str())))
         },
         ['0' - '9']+ => |lexer| {
             let int = lexer.match_().to_owned();
@@ -135,9 +146,13 @@ impl<'a> Deser<'a> {
 
     fn parse_op(&mut self, ty: ir::Ty) -> Result<ir::Op, DeserError> {
         match self.token()? {
-            Token::Uid(uid) => {
+            Token::Lid(id) => {
                 self.advance();
-                Ok(ir::Op::Vreg(ir::Lid(uid)))
+                Ok(ir::Op::Vreg(ir::Lid(id)))
+            }
+            Token::Gid(id) => {
+                self.advance();
+                Ok(ir::Op::Glob(ir::Gid(id)))
             }
             Token::IntLit(s) => {
                 self.advance();
@@ -278,6 +293,22 @@ impl<'a> Deser<'a> {
                 let p = self.parse_op(ir::Ty::Ptr)?;
                 Ok(Some(ir::Is::St { ty, v, p }))
             }
+            Token::Call => {
+                self.advance();
+                let rt = self.parse_ty()?;
+                let f = self.parse_op(ir::Ty::Ptr)?;
+                self.consume(Token::Lparen)?;
+                let mut ps = Vec::new();
+                while !matches!(self.token()?, Token::Rparen) {
+                    if !ps.is_empty() {
+                        self.consume(Token::Comma)?;
+                    }
+                    let ty = self.parse_ty()?;
+                    let p = self.parse_op(ty)?;
+                    ps.push((ty, p));
+                }
+                Ok(Some(ir::Is::Cal { rt, f, ps }))
+            }
             _ => Ok(None),
         }
     }
@@ -285,8 +316,6 @@ impl<'a> Deser<'a> {
 
 #[cfg(test)]
 mod tests {
-    use crate::ir::des;
-
     use super::*;
 
     #[test]
@@ -295,6 +324,15 @@ mod tests {
         assert_eq!(
             deser.parse_op(ir::Ty::Ptr).unwrap(),
             ir::Op::Vreg(ir::Lid("t1"))
+        );
+    }
+
+    #[test]
+    fn test_op_glob() {
+        let mut deser = Deser::new("@t1");
+        assert_eq!(
+            deser.parse_op(ir::Ty::Ptr).unwrap(),
+            ir::Op::Glob(ir::Gid("t1"))
         );
     }
 
@@ -400,6 +438,24 @@ mod tests {
                 ty: ir::Ty::I32,
                 v: ir::Op::I32(67),
                 p: ir::Op::Vreg(ir::Lid("t1"))
+            }
+        )
+    }
+
+    #[test]
+    fn test_is_call() {
+        let mut deser = Deser::new("call i32 @foo(i8 3, i1 0, ptr %t1)");
+        let is = deser.try_parse_is().unwrap().unwrap();
+        assert_eq!(
+            is,
+            ir::Is::Cal {
+                rt: ir::Ty::I32,
+                f: ir::Op::Glob(ir::Gid("foo")),
+                ps: vec![
+                    (ir::Ty::I8, ir::Op::I8(3)),
+                    (ir::Ty::I1, ir::Op::I1(false)),
+                    (ir::Ty::Ptr, ir::Op::Vreg(ir::Lid("t1")))
+                ]
             }
         )
     }

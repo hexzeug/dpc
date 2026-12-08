@@ -11,8 +11,12 @@ impl Serial {
         Self { buf: String::new() }
     }
 
-    fn write_uid(&mut self, uid: Lid) {
-        write!(self.buf, "%{}", uid.0).unwrap();
+    fn write_lid(&mut self, lid: Lid) {
+        write!(self.buf, "%{}", lid.0).unwrap();
+    }
+
+    fn write_gid(&mut self, gid: Gid) {
+        write!(self.buf, "@{}", gid.0).unwrap();
     }
 
     fn write_op(&mut self, op: Op) {
@@ -26,7 +30,8 @@ impl Serial {
             }
             Op::I8(i) => write!(self.buf, "{}", i).unwrap(),
             Op::I32(i) => write!(self.buf, "{}", i).unwrap(),
-            Op::Vreg(uid) => self.write_uid(uid),
+            Op::Vreg(lid) => self.write_lid(lid),
+            Op::Glob(gid) => self.write_gid(gid),
         }
     }
 
@@ -99,6 +104,22 @@ impl Serial {
                 write!(self.buf, ", ptr ").unwrap();
                 self.write_op(p);
             }
+            Is::Cal { rt, f, ps } => {
+                write!(self.buf, "call ").unwrap();
+                self.write_ty(rt);
+                write!(self.buf, " ").unwrap();
+                self.write_op(f);
+                write!(self.buf, "(").unwrap();
+                for (i, (ty, p)) in ps.iter().copied().enumerate() {
+                    if i != 0 {
+                        write!(self.buf, ", ").unwrap();
+                    };
+                    self.write_ty(ty);
+                    write!(self.buf, " ").unwrap();
+                    self.write_op(p);
+                }
+                write!(self.buf, ")").unwrap();
+            }
             _ => todo!(),
         }
     }
@@ -134,6 +155,13 @@ mod tests {
         let mut ser = Serial::new();
         ser.write_op(Op::Vreg(Lid("t1")));
         assert_eq!(ser.buf, "%t1");
+    }
+
+    #[test]
+    fn test_op_glob() {
+        let mut ser = Serial::new();
+        ser.write_op(Op::Glob(Gid("t1")));
+        assert_eq!(ser.buf, "@t1");
     }
 
     #[test]
@@ -214,5 +242,16 @@ mod tests {
             p: Op::Vreg(Lid("t1")),
         });
         assert_eq!(ser.buf, "store i8 4, ptr %t1")
+    }
+
+    #[test]
+    fn test_is_call() {
+        let mut ser = Serial::new();
+        ser.write_is(Is::Cal {
+            rt: Ty::I8,
+            f: Op::Glob(Gid("foo")),
+            ps: vec![(Ty::I32, Op::I32(10)), (Ty::I1, Op::I1(true))],
+        });
+        assert_eq!(ser.buf, "call i8 @foo(i32 10, i1 1)")
     }
 }
