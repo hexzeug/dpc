@@ -4,11 +4,9 @@ use lexgen::lexer;
 use lexgen_util::Loc;
 use thiserror::Error;
 
-use crate::ir::des::DeserError::ParsingError;
-
 use super::ir;
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Token {
     // identifiers
     Uid(&'static str),
@@ -71,87 +69,135 @@ lexer!(
 );
 
 pub struct Deser<'a> {
-    lexer: Lexer<'a, Chars<'a>>,
-    loc: Loc,
+    lexer: std::iter::Peekable<Lexer<'a, Chars<'a>>>,
 }
 
 impl<'a> Deser<'a> {
     fn new(input: &'a str) -> Self {
         Self {
-            lexer: Lexer::new(input),
-            loc: Default::default(),
+            lexer: Lexer::new(input).peekable(),
         }
     }
 
-    fn next_token(&mut self) -> Result<Token, DeserError> {
-        match self.lexer.next() {
-            None => Err(DeserError::Eof),
+    fn is_eof(&mut self) -> bool {
+        self.lexer.peek().is_none()
+    }
+
+    fn lexeme(&mut self) -> Result<(Loc, Token, Loc), DeserError> {
+        match self.lexer.peek() {
             Some(Err(e)) => Err(DeserError::LexingError(e.location)),
-            Some(Ok((loc, t, _))) => {
-                self.loc = loc;
-                Ok(t)
-            }
+            Some(Ok(lexeme)) => Ok(*lexeme),
+            None => Err(DeserError::Eof),
         }
     }
 
-    fn parse_comma(&mut self) -> Result<(), DeserError> {
-        match self.next_token()? {
-            Token::Comma => Ok(()),
-            t => Err(ParsingError(t, self.loc)),
-        }
+    fn token(&mut self) -> Result<Token, DeserError> {
+        Ok(self.lexeme()?.1)
     }
+
+    fn start_loc(&mut self) -> Result<Loc, DeserError> {
+        Ok(self.lexeme()?.0)
+    }
+
+    fn advance(&mut self) {
+        self.lexer.next();
+    }
+
+    fn consume(&mut self, token: Token) -> Result<(), DeserError> {
+        (self.token()? == token)
+            .then_some(self.advance())
+            .ok_or(DeserError::ParsingError(token, self.start_loc()?))
+    }
+
+    // Grammar Rules
 
     fn parse_op(&mut self, ty: ir::Ty) -> Result<ir::Op, DeserError> {
-        match self.next_token()? {
-            Token::Uid(uid) => Ok(ir::Op::Vreg(ir::Uid(uid))),
-            Token::IntLit(s) => match ty {
-                ir::Ty::I1 => match s {
-                    "0" => Ok(ir::Op::I1(false)),
-                    "1" => Ok(ir::Op::I1(true)),
-                    _ => Err(DeserError::IntOverflow(s, 1, self.loc)),
-                },
-                ir::Ty::I8 => match s.parse() {
-                    Ok(i) => Ok(ir::Op::I8(i)),
-                    Err(_) => Err(DeserError::IntOverflow(s, 8, self.loc)),
-                },
-                ir::Ty::I32 => match s.parse() {
-                    Ok(i) => Ok(ir::Op::I32(i)),
-                    Err(_) => Err(DeserError::IntOverflow(s, 32, self.loc)),
-                },
-                ir::Ty::Ptr => Err(DeserError::ParsingError(Token::IntLit(s), self.loc)),
-            },
-            t => Err(DeserError::ParsingError(t, self.loc)),
+        match self.token()? {
+            Token::Uid(uid) => {
+                self.advance();
+                Ok(ir::Op::Vreg(ir::Uid(uid)))
+            }
+            Token::IntLit(s) => {
+                self.advance();
+                match ty {
+                    ir::Ty::I1 => match s {
+                        "0" => Ok(ir::Op::I1(false)),
+                        "1" => Ok(ir::Op::I1(true)),
+                        _ => Err(DeserError::IntOverflow(s, 1, self.start_loc()?)),
+                    },
+                    ir::Ty::I8 => match s.parse() {
+                        Ok(i) => Ok(ir::Op::I8(i)),
+                        Err(_) => Err(DeserError::IntOverflow(s, 8, self.start_loc()?)),
+                    },
+                    ir::Ty::I32 => match s.parse() {
+                        Ok(i) => Ok(ir::Op::I32(i)),
+                        Err(_) => Err(DeserError::IntOverflow(s, 32, self.start_loc()?)),
+                    },
+                    ir::Ty::Ptr => Err(DeserError::ParsingError(
+                        Token::IntLit(s),
+                        self.start_loc()?,
+                    )),
+                }
+            }
+            t => Err(DeserError::ParsingError(t, self.start_loc()?)),
         }
     }
 
     fn parse_ty(&mut self) -> Result<ir::Ty, DeserError> {
-        match self.next_token()? {
-            Token::I1 => Ok(ir::Ty::I1),
-            Token::I8 => Ok(ir::Ty::I8),
-            Token::I32 => Ok(ir::Ty::I32),
-            Token::Ptr => Ok(ir::Ty::Ptr),
-            t => Err(DeserError::ParsingError(t, self.loc)),
-        }
-    }
-
-    fn parse_is(&mut self) -> Result<ir::Is, DeserError> {
-        match self.next_token()? {
-            Token::Add => self.parse_bop(ir::Bo::Add),
-            Token::Sub => self.parse_bop(ir::Bo::Sub),
-            Token::Mul => self.parse_bop(ir::Bo::Mul),
-            Token::Div => self.parse_bop(ir::Bo::Div),
-            Token::Mod => self.parse_bop(ir::Bo::Mod),
-            t => Err(DeserError::ParsingError(t, self.loc)),
+        match self.token()? {
+            Token::I1 => {
+                self.advance();
+                Ok(ir::Ty::I1)
+            }
+            Token::I8 => {
+                self.advance();
+                Ok(ir::Ty::I8)
+            }
+            Token::I32 => {
+                self.advance();
+                Ok(ir::Ty::I32)
+            }
+            Token::Ptr => {
+                self.advance();
+                Ok(ir::Ty::Ptr)
+            }
+            t => Err(DeserError::ParsingError(t, self.start_loc()?)),
         }
     }
 
     fn parse_bop(&mut self, bo: ir::Bo) -> Result<ir::Is, DeserError> {
         let ty = self.parse_ty()?;
-        self.parse_comma()?;
+        self.consume(Token::Comma)?;
         let l = self.parse_op(ty)?;
-        self.parse_comma()?;
+        self.consume(Token::Comma)?;
         let r = self.parse_op(ty)?;
         Ok(ir::Is::Bop { op: bo, ty, l, r })
+    }
+
+    fn try_parse_is(&mut self) -> Result<Option<ir::Is>, DeserError> {
+        match self.token()? {
+            Token::Add => {
+                self.advance();
+                Ok(Some(self.parse_bop(ir::Bo::Add)?))
+            }
+            Token::Sub => {
+                self.advance();
+                Ok(Some(self.parse_bop(ir::Bo::Sub)?))
+            }
+            Token::Mul => {
+                self.advance();
+                Ok(Some(self.parse_bop(ir::Bo::Mul)?))
+            }
+            Token::Div => {
+                self.advance();
+                Ok(Some(self.parse_bop(ir::Bo::Div)?))
+            }
+            Token::Mod => {
+                self.advance();
+                Ok(Some(self.parse_bop(ir::Bo::Mod)?))
+            }
+            t => Ok(None),
+        }
     }
 }
 
@@ -213,7 +259,7 @@ mod tests {
     #[test]
     fn test_is_add() {
         let mut deser = Deser::new("sub i32, %t1, 4");
-        let is = deser.parse_is().unwrap();
+        let is = deser.try_parse_is().unwrap().unwrap();
         assert_eq!(
             is,
             ir::Is::Bop {
