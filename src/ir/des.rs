@@ -19,6 +19,8 @@ enum Token {
     Comma,
     Lparen,
     Rparen,
+    Lbrack,
+    Rbrack,
     // keywords
     I1,
     I8,
@@ -40,14 +42,14 @@ enum Token {
     Load,
     Store,
     Call,
+    Phi,
+    Eof,
 }
 
 #[derive(Debug, Error)]
 pub enum DeserError {
     #[error("unexpected character at {}:{}", .0.line, .0.col)]
     LexingError(Loc),
-    #[error("unexpected eof")]
-    Eof,
     #[error("unexpected token '{:?}' at {}:{}", .0, .1.line, .1.col)]
     ParsingError(Token, Loc),
     #[error("overflowing integer literal '{}' at {}:{} (expected i{})", .0, .2.line, .2.col, .1)]
@@ -83,9 +85,12 @@ lexer!(
         "load" = Token::Load,
         "store" = Token::Store,
         "call" = Token::Call,
+        "phi" = Token::Phi,
         ',' = Token::Comma,
         '(' = Token::Lparen,
         ')' = Token::Rparen,
+        '[' = Token::Lbrack,
+        ']' = Token::Rbrack,
         '%' $id => |lexer| {
             let id: String = lexer.match_().chars().skip(1).collect();
             lexer.return_(Token::Lid(Box::leak(id.into_boxed_str())))
@@ -120,7 +125,7 @@ impl<'a> Deser<'a> {
         match self.lexer.peek() {
             Some(Err(e)) => Err(DeserError::LexingError(e.location)),
             Some(Ok(lexeme)) => Ok(*lexeme),
-            None => Err(DeserError::Eof),
+            None => Ok((Loc::default(), Token::Eof, Loc::default())),
         }
     }
 
@@ -137,9 +142,12 @@ impl<'a> Deser<'a> {
     }
 
     fn consume(&mut self, token: Token) -> Result<(), DeserError> {
-        (self.token()? == token)
-            .then_some(self.advance())
-            .ok_or(DeserError::ParsingError(token, self.start_loc()?))
+        if self.token()? == token {
+            self.advance();
+            Ok(())
+        } else {
+            Err(DeserError::ParsingError(self.token()?, self.start_loc()?))
+        }
     }
 
     // Grammar Rules
@@ -240,6 +248,16 @@ impl<'a> Deser<'a> {
         }
     }
 
+    fn parse_lbl(&mut self) -> Result<ir::Lbl, DeserError> {
+        match self.token()? {
+            Token::Lid(id) => {
+                self.advance();
+                Ok(ir::Lbl(id))
+            }
+            t => Err(DeserError::ParsingError(t, self.start_loc()?)),
+        }
+    }
+
     fn try_parse_is(&mut self) -> Result<Option<ir::Is>, DeserError> {
         match self.token()? {
             Token::Add => {
@@ -299,15 +317,39 @@ impl<'a> Deser<'a> {
                 let f = self.parse_op(ir::Ty::Ptr)?;
                 self.consume(Token::Lparen)?;
                 let mut ps = Vec::new();
-                while !matches!(self.token()?, Token::Rparen) {
-                    if !ps.is_empty() {
-                        self.consume(Token::Comma)?;
+                if self.token()? != Token::Rparen {
+                    loop {
+                        let ty = self.parse_ty()?;
+                        let p = self.parse_op(ty)?;
+                        ps.push((ty, p));
+                        if self.token()? == Token::Comma {
+                            self.advance();
+                        } else {
+                            break;
+                        }
                     }
-                    let ty = self.parse_ty()?;
-                    let p = self.parse_op(ty)?;
-                    ps.push((ty, p));
                 }
+                self.consume(Token::Rparen)?;
                 Ok(Some(ir::Is::Cal { rt, f, ps }))
+            }
+            Token::Phi => {
+                self.advance();
+                let ty = self.parse_ty()?;
+                let mut vs = Vec::new();
+                loop {
+                    self.consume(Token::Lbrack)?;
+                    let v = self.parse_op(ty)?;
+                    self.consume(Token::Comma)?;
+                    let lbl = self.parse_lbl()?;
+                    self.consume(Token::Rbrack)?;
+                    vs.push((v, lbl));
+                    if self.token()? == Token::Comma {
+                        self.advance();
+                    } else {
+                        break;
+                    }
+                }
+                Ok(Some(ir::Is::Phi { ty, vs }))
             }
             _ => Ok(None),
         }
@@ -455,6 +497,22 @@ mod tests {
                     (ir::Ty::I8, ir::Op::I8(3)),
                     (ir::Ty::I1, ir::Op::I1(false)),
                     (ir::Ty::Ptr, ir::Op::Vreg(ir::Lid("t1")))
+                ]
+            }
+        )
+    }
+
+    #[test]
+    fn test_is_phi() {
+        let mut deser = Deser::new("phi i8 [3, %label1], [0, %label2]");
+        let is = deser.try_parse_is().unwrap().unwrap();
+        assert_eq!(
+            is,
+            ir::Is::Phi {
+                ty: ir::Ty::I8,
+                vs: vec![
+                    (ir::Op::I8(3), ir::Lbl("label1")),
+                    (ir::Op::I8(0), ir::Lbl("label2"))
                 ]
             }
         )

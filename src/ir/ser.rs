@@ -19,6 +19,10 @@ impl Serial {
         write!(self.buf, "@{}", gid.0).unwrap();
     }
 
+    fn write_lbl(&mut self, lbl: Lbl) {
+        write!(self.buf, "%{}", lbl.0).unwrap();
+    }
+
     fn write_op(&mut self, op: Op) {
         match op {
             Op::I1(b) => {
@@ -120,7 +124,21 @@ impl Serial {
                 }
                 write!(self.buf, ")").unwrap();
             }
-            _ => todo!(),
+            Is::Phi { ty, vs } => {
+                write!(self.buf, "phi ").unwrap();
+                self.write_ty(ty);
+                write!(self.buf, " ").unwrap();
+                for (i, (op, lbl)) in vs.iter().copied().enumerate() {
+                    if i != 0 {
+                        write!(self.buf, ", ").unwrap();
+                    }
+                    write!(self.buf, "[").unwrap();
+                    self.write_op(op);
+                    write!(self.buf, ", ").unwrap();
+                    self.write_lbl(lbl);
+                    write!(self.buf, "]").unwrap();
+                }
+            }
         }
     }
 }
@@ -253,5 +271,18 @@ mod tests {
             ps: vec![(Ty::I32, Op::I32(10)), (Ty::I1, Op::I1(true))],
         });
         assert_eq!(ser.buf, "call i8 @foo(i32 10, i1 1)")
+    }
+
+    #[test]
+    fn test_is_phi() {
+        let mut ser = Serial::new();
+        ser.write_is(Is::Phi {
+            ty: Ty::I32,
+            vs: vec![
+                (Op::I32(2), Lbl("label1")),
+                (Op::Vreg(Lid("t1")), Lbl("label2")),
+            ],
+        });
+        assert_eq!(ser.buf, "phi i32 [2, %label1], [%t1, %label2]")
     }
 }

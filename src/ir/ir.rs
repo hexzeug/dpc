@@ -69,7 +69,7 @@ pub enum Tm {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bb {
-    is: Vec<Is>,
+    is: Vec<(Option<Lid>, Is)>,
     tm: Tm,
 }
 
