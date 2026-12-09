@@ -34,7 +34,7 @@ pub enum Token {
     Mul,
     Div,
     Mod,
-    Cmp,
+    Icmp,
     Lt,
     Le,
     Eq,
@@ -81,7 +81,7 @@ lexer!(
         "mul" = Token::Mul,
         "div" = Token::Div,
         "mod" = Token::Mod,
-        "cmp" = Token::Cmp,
+        "icmp" = Token::Icmp,
         "lt" = Token::Lt,
         "le" = Token::Le,
         "eq" = Token::Eq,
@@ -286,14 +286,14 @@ impl<'a> Deserial<'a> {
                 self.advance();
                 Ok(self.parse_bop(ir::Bo::Mod)?)
             }
-            Token::Cmp => {
+            Token::Icmp => {
                 self.advance();
                 let co = self.parse_co()?;
                 let ty = self.parse_ty()?;
                 let l = self.parse_op(ty)?;
                 self.consume(Token::Comma)?;
                 let r = self.parse_op(ty)?;
-                Ok(ir::Is::Cmp { op: co, ty, l, r })
+                Ok(ir::Is::Icmp { op: co, ty, l, r })
             }
             Token::Alloca => {
                 self.advance();
@@ -414,7 +414,7 @@ impl<'a> Deserial<'a> {
                 | Token::Mul
                 | Token::Div
                 | Token::Mod
-                | Token::Cmp
+                | Token::Icmp
                 | Token::Alloca
                 | Token::Load
                 | Token::Store
@@ -511,12 +511,12 @@ mod tests {
     }
 
     #[test]
-    fn test_is_cmp() {
-        let mut deser = Deserial::new("cmp gt i32 6, 7");
+    fn test_is_icmp() {
+        let mut deser = Deserial::new("icmp gt i32 6, 7");
         let is = deser.parse_is().unwrap();
         assert_eq!(
             is,
-            ir::Is::Cmp {
+            ir::Is::Icmp {
                 op: ir::Co::Gt,
                 ty: ir::Ty::I32,
                 l: ir::Op::I32(6),

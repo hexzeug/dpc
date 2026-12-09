@@ -52,7 +52,7 @@ pub enum Co {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Is {
     Bop { op: Bo, ty: Ty, l: Op, r: Op },
-    Cmp { op: Co, ty: Ty, l: Op, r: Op },
+    Icmp { op: Co, ty: Ty, l: Op, r: Op },
     Alloca { ty: Ty },
     Ld { ty: Ty, p: Op },
     St { ty: Ty, v: Op, p: Op },

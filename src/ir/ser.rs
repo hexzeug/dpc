@@ -99,8 +99,8 @@ impl Serial {
                 write!(self.buf, ", ").unwrap();
                 self.write_op(*r);
             }
-            Is::Cmp { op, ty, l, r } => {
-                write!(self.buf, "cmp ").unwrap();
+            Is::Icmp { op, ty, l, r } => {
+                write!(self.buf, "icmp ").unwrap();
                 self.write_co(*op);
                 write!(self.buf, " ").unwrap();
                 self.write_ty(*ty);
@@ -280,15 +280,15 @@ mod tests {
     }
 
     #[test]
-    fn test_is_cmp() {
+    fn test_is_icmp() {
         let mut ser = Serial::new();
-        ser.write_is(&Is::Cmp {
+        ser.write_is(&Is::Icmp {
             op: Co::Eq,
             ty: Ty::I32,
             l: Op::I32(0),
             r: Op::I32(1),
         });
-        assert_eq!(ser.buf, "cmp eq i32 0, 1")
+        assert_eq!(ser.buf, "icmp eq i32 0, 1")
     }
 
     #[test]
