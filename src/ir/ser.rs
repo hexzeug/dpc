@@ -141,6 +141,32 @@ impl Serial {
             }
         }
     }
+
+    fn write_tm(&mut self, tm: Tm) {
+        match tm {
+            Tm::Ret { ty, v } => {
+                write!(self.buf, "ret ").unwrap();
+                self.write_ty(ty);
+                write!(self.buf, " ").unwrap();
+                self.write_op(v);
+            }
+            Tm::Jmp { lbl } => {
+                write!(self.buf, "br label ").unwrap();
+                self.write_lbl(lbl);
+            }
+            Tm::Br { c, t, e } => {
+                write!(self.buf, "br i1 ").unwrap();
+                self.write_op(c);
+                write!(self.buf, ", label ").unwrap();
+                self.write_lbl(t);
+                write!(self.buf, ", label ").unwrap();
+                self.write_lbl(e);
+            }
+            Tm::Unr => {
+                write!(self.buf, "unreachable").unwrap();
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -284,5 +310,40 @@ mod tests {
             ],
         });
         assert_eq!(ser.buf, "phi i32 [2, %label1], [%t1, %label2]")
+    }
+
+    #[test]
+    fn test_tm_ret() {
+        let mut ser = Serial::new();
+        ser.write_tm(Tm::Ret {
+            ty: Ty::I8,
+            v: Op::I8(3),
+        });
+        assert_eq!(ser.buf, "ret i8 3")
+    }
+
+    #[test]
+    fn test_tm_jmp() {
+        let mut ser = Serial::new();
+        ser.write_tm(Tm::Jmp { lbl: Lbl("next") });
+        assert_eq!(ser.buf, "br label %next")
+    }
+
+    #[test]
+    fn test_tm_br() {
+        let mut ser = Serial::new();
+        ser.write_tm(Tm::Br {
+            c: Op::I1(true),
+            t: Lbl("then"),
+            e: Lbl("else"),
+        });
+        assert_eq!(ser.buf, "br i1 1, label %then, label %else")
+    }
+
+    #[test]
+    fn test_tm_unr() {
+        let mut ser = Serial::new();
+        ser.write_tm(Tm::Unr);
+        assert_eq!(ser.buf, "unreachable")
     }
 }

@@ -65,6 +65,7 @@ pub enum Tm {
     Ret { ty: Ty, v: Op },
     Jmp { lbl: Lbl },
     Br { c: Op, t: Lbl, e: Lbl },
+    Unr,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

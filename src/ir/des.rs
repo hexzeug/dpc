@@ -21,11 +21,13 @@ pub enum Token {
     Rparen,
     Lbrack,
     Rbrack,
+    Eof,
     // keywords
     I1,
     I8,
     I32,
     Ptr,
+    Label,
     Add,
     Sub,
     Mul,
@@ -43,7 +45,9 @@ pub enum Token {
     Store,
     Call,
     Phi,
-    Eof,
+    Ret,
+    Br,
+    Unreachable,
 }
 
 #[derive(Debug, Error)]
@@ -70,6 +74,7 @@ lexer!(
         "i8" = Token::I8,
         "i32" = Token::I32,
         "ptr" = Token::Ptr,
+        "label" = Token::Label,
         "add" = Token::Add,
         "sub" = Token::Sub,
         "mul" = Token::Mul,
@@ -87,6 +92,9 @@ lexer!(
         "store" = Token::Store,
         "call" = Token::Call,
         "phi" = Token::Phi,
+        "ret" = Token::Ret,
+        "br" = Token::Br,
+        "unreachable" = Token::Unreachable,
         ',' = Token::Comma,
         '(' = Token::Lparen,
         ')' = Token::Rparen,
@@ -350,6 +358,44 @@ impl<'a> Deserial<'a> {
             t => Err(DeserialError::UnexpTok(t, self.start_loc()?)),
         }
     }
+
+    fn parse_tm(&mut self) -> Result<ir::Tm, DeserialError> {
+        match self.token()? {
+            Token::Ret => {
+                self.advance();
+                let ty = self.parse_ty()?;
+                let v = self.parse_op(ty)?;
+                Ok(ir::Tm::Ret { ty, v })
+            }
+            Token::Br => {
+                self.advance();
+                match self.token()? {
+                    Token::Label => {
+                        self.advance();
+                        let lbl = self.parse_lbl()?;
+                        Ok(ir::Tm::Jmp { lbl })
+                    }
+                    Token::I1 => {
+                        self.advance();
+                        let c = self.parse_op(ir::Ty::I1)?;
+                        self.consume(Token::Comma)?;
+                        self.consume(Token::Label)?;
+                        let t = self.parse_lbl()?;
+                        self.consume(Token::Comma)?;
+                        self.consume(Token::Label)?;
+                        let e = self.parse_lbl()?;
+                        Ok(ir::Tm::Br { c, t, e })
+                    }
+                    t => Err(DeserialError::UnexpTok(t, self.start_loc()?)),
+                }
+            }
+            Token::Unreachable => {
+                self.advance();
+                Ok(ir::Tm::Unr)
+            }
+            t => Err(DeserialError::UnexpTok(t, self.start_loc()?)),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -512,5 +558,51 @@ mod tests {
                 ]
             }
         )
+    }
+
+    #[test]
+    fn test_tm_ret() {
+        let mut deser = Deserial::new("ret i32 0");
+        let tm = deser.parse_tm().unwrap();
+        assert_eq!(
+            tm,
+            ir::Tm::Ret {
+                ty: ir::Ty::I32,
+                v: ir::Op::I32(0)
+            }
+        )
+    }
+
+    #[test]
+    fn test_tm_jmp() {
+        let mut deser = Deserial::new("br label %next");
+        let tm = deser.parse_tm().unwrap();
+        assert_eq!(
+            tm,
+            ir::Tm::Jmp {
+                lbl: ir::Lbl("next"),
+            }
+        )
+    }
+
+    #[test]
+    fn test_tm_br() {
+        let mut deser = Deserial::new("br i1 %cond, label %then, label %else");
+        let tm = deser.parse_tm().unwrap();
+        assert_eq!(
+            tm,
+            ir::Tm::Br {
+                c: ir::Op::Vreg(ir::Lid("cond")),
+                t: ir::Lbl("then"),
+                e: ir::Lbl("else")
+            }
+        )
+    }
+
+    #[test]
+    fn test_tm_unr() {
+        let mut deser = Deserial::new("unreachable");
+        let tm = deser.parse_tm().unwrap();
+        assert_eq!(tm, ir::Tm::Unr)
     }
 }
