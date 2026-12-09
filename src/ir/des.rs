@@ -4,12 +4,12 @@ use lexgen::lexer;
 use lexgen_util::Loc;
 use thiserror::Error;
 
-use crate::ir::des::DeserError::ParsingError;
+use crate::ir::des::DeserialError::UnexpTok;
 
 use super::ir;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Token {
+pub enum Token {
     // identifiers
     Lid(&'static str),
     Gid(&'static str),
@@ -47,11 +47,11 @@ enum Token {
 }
 
 #[derive(Debug, Error)]
-pub enum DeserError {
+pub enum DeserialError {
     #[error("unexpected character at {}:{}", .0.line, .0.col)]
-    LexingError(Loc),
+    UnexpChar(Loc),
     #[error("unexpected token '{:?}' at {}:{}", .0, .1.line, .1.col)]
-    ParsingError(Token, Loc),
+    UnexpTok(Token, Loc),
     #[error("overflowing integer literal '{}' at {}:{} (expected i{})", .0, .2.line, .2.col, .1)]
     IntOverflow(&'static str, u8, Loc),
 }
@@ -65,6 +65,7 @@ lexer!(
 
     rule Init {
         $whitespace,
+        $ = Token::Eof,
         "i1" = Token::I1,
         "i8" = Token::I8,
         "i32" = Token::I32,
@@ -106,34 +107,30 @@ lexer!(
     }
 );
 
-pub struct Deser<'a> {
+pub struct Deserial<'a> {
     lexer: std::iter::Peekable<Lexer<'a, Chars<'a>>>,
 }
 
-impl<'a> Deser<'a> {
+impl<'a> Deserial<'a> {
     fn new(input: &'a str) -> Self {
         Self {
             lexer: Lexer::new(input).peekable(),
         }
     }
 
-    fn is_eof(&mut self) -> bool {
-        self.lexer.peek().is_none()
-    }
-
-    fn lexeme(&mut self) -> Result<(Loc, Token, Loc), DeserError> {
+    fn lexeme(&mut self) -> Result<(Loc, Token, Loc), DeserialError> {
         match self.lexer.peek() {
-            Some(Err(e)) => Err(DeserError::LexingError(e.location)),
+            Some(Err(e)) => Err(DeserialError::UnexpChar(e.location)),
             Some(Ok(lexeme)) => Ok(*lexeme),
-            None => Ok((Loc::default(), Token::Eof, Loc::default())),
+            None => panic!("consumed eof"),
         }
     }
 
-    fn token(&mut self) -> Result<Token, DeserError> {
+    fn token(&mut self) -> Result<Token, DeserialError> {
         Ok(self.lexeme()?.1)
     }
 
-    fn start_loc(&mut self) -> Result<Loc, DeserError> {
+    fn start_loc(&mut self) -> Result<Loc, DeserialError> {
         Ok(self.lexeme()?.0)
     }
 
@@ -141,18 +138,18 @@ impl<'a> Deser<'a> {
         self.lexer.next();
     }
 
-    fn consume(&mut self, token: Token) -> Result<(), DeserError> {
+    fn consume(&mut self, token: Token) -> Result<(), DeserialError> {
         if self.token()? == token {
             self.advance();
             Ok(())
         } else {
-            Err(DeserError::ParsingError(self.token()?, self.start_loc()?))
+            Err(DeserialError::UnexpTok(self.token()?, self.start_loc()?))
         }
     }
 
     // Grammar Rules
 
-    fn parse_op(&mut self, ty: ir::Ty) -> Result<ir::Op, DeserError> {
+    fn parse_op(&mut self, ty: ir::Ty) -> Result<ir::Op, DeserialError> {
         match self.token()? {
             Token::Lid(id) => {
                 self.advance();
@@ -168,27 +165,26 @@ impl<'a> Deser<'a> {
                     ir::Ty::I1 => match s {
                         "0" => Ok(ir::Op::I1(false)),
                         "1" => Ok(ir::Op::I1(true)),
-                        _ => Err(DeserError::IntOverflow(s, 1, self.start_loc()?)),
+                        _ => Err(DeserialError::IntOverflow(s, 1, self.start_loc()?)),
                     },
                     ir::Ty::I8 => match s.parse() {
                         Ok(i) => Ok(ir::Op::I8(i)),
-                        Err(_) => Err(DeserError::IntOverflow(s, 8, self.start_loc()?)),
+                        Err(_) => Err(DeserialError::IntOverflow(s, 8, self.start_loc()?)),
                     },
                     ir::Ty::I32 => match s.parse() {
                         Ok(i) => Ok(ir::Op::I32(i)),
-                        Err(_) => Err(DeserError::IntOverflow(s, 32, self.start_loc()?)),
+                        Err(_) => Err(DeserialError::IntOverflow(s, 32, self.start_loc()?)),
                     },
-                    ir::Ty::Ptr => Err(DeserError::ParsingError(
-                        Token::IntLit(s),
-                        self.start_loc()?,
-                    )),
+                    ir::Ty::Ptr => {
+                        Err(DeserialError::UnexpTok(Token::IntLit(s), self.start_loc()?))
+                    }
                 }
             }
-            t => Err(DeserError::ParsingError(t, self.start_loc()?)),
+            t => Err(DeserialError::UnexpTok(t, self.start_loc()?)),
         }
     }
 
-    fn parse_ty(&mut self) -> Result<ir::Ty, DeserError> {
+    fn parse_ty(&mut self) -> Result<ir::Ty, DeserialError> {
         match self.token()? {
             Token::I1 => {
                 self.advance();
@@ -206,11 +202,11 @@ impl<'a> Deser<'a> {
                 self.advance();
                 Ok(ir::Ty::Ptr)
             }
-            t => Err(DeserError::ParsingError(t, self.start_loc()?)),
+            t => Err(DeserialError::UnexpTok(t, self.start_loc()?)),
         }
     }
 
-    fn parse_bop(&mut self, bo: ir::Bo) -> Result<ir::Is, DeserError> {
+    fn parse_bop(&mut self, bo: ir::Bo) -> Result<ir::Is, DeserialError> {
         let ty = self.parse_ty()?;
         let l = self.parse_op(ty)?;
         self.consume(Token::Comma)?;
@@ -218,7 +214,7 @@ impl<'a> Deser<'a> {
         Ok(ir::Is::Bop { op: bo, ty, l, r })
     }
 
-    fn parse_co(&mut self) -> Result<ir::Co, DeserError> {
+    fn parse_co(&mut self) -> Result<ir::Co, DeserialError> {
         match self.token()? {
             Token::Lt => {
                 self.advance();
@@ -244,41 +240,41 @@ impl<'a> Deser<'a> {
                 self.advance();
                 Ok(ir::Co::Gt)
             }
-            t => Err(ParsingError(t, self.start_loc()?)),
+            t => Err(UnexpTok(t, self.start_loc()?)),
         }
     }
 
-    fn parse_lbl(&mut self) -> Result<ir::Lbl, DeserError> {
+    fn parse_lbl(&mut self) -> Result<ir::Lbl, DeserialError> {
         match self.token()? {
             Token::Lid(id) => {
                 self.advance();
                 Ok(ir::Lbl(id))
             }
-            t => Err(DeserError::ParsingError(t, self.start_loc()?)),
+            t => Err(DeserialError::UnexpTok(t, self.start_loc()?)),
         }
     }
 
-    fn try_parse_is(&mut self) -> Result<Option<ir::Is>, DeserError> {
+    fn parse_is(&mut self) -> Result<ir::Is, DeserialError> {
         match self.token()? {
             Token::Add => {
                 self.advance();
-                Ok(Some(self.parse_bop(ir::Bo::Add)?))
+                Ok(self.parse_bop(ir::Bo::Add)?)
             }
             Token::Sub => {
                 self.advance();
-                Ok(Some(self.parse_bop(ir::Bo::Sub)?))
+                Ok(self.parse_bop(ir::Bo::Sub)?)
             }
             Token::Mul => {
                 self.advance();
-                Ok(Some(self.parse_bop(ir::Bo::Mul)?))
+                Ok(self.parse_bop(ir::Bo::Mul)?)
             }
             Token::Div => {
                 self.advance();
-                Ok(Some(self.parse_bop(ir::Bo::Div)?))
+                Ok(self.parse_bop(ir::Bo::Div)?)
             }
             Token::Mod => {
                 self.advance();
-                Ok(Some(self.parse_bop(ir::Bo::Mod)?))
+                Ok(self.parse_bop(ir::Bo::Mod)?)
             }
             Token::Cmp => {
                 self.advance();
@@ -287,12 +283,12 @@ impl<'a> Deser<'a> {
                 let l = self.parse_op(ty)?;
                 self.consume(Token::Comma)?;
                 let r = self.parse_op(ty)?;
-                Ok(Some(ir::Is::Cmp { op: co, ty, l, r }))
+                Ok(ir::Is::Cmp { op: co, ty, l, r })
             }
             Token::Alloca => {
                 self.advance();
                 let ty = self.parse_ty()?;
-                Ok(Some(ir::Is::Alloca { ty }))
+                Ok(ir::Is::Alloca { ty })
             }
             Token::Load => {
                 self.advance();
@@ -300,7 +296,7 @@ impl<'a> Deser<'a> {
                 self.consume(Token::Comma)?;
                 self.consume(Token::Ptr)?;
                 let p = self.parse_op(ir::Ty::Ptr)?;
-                Ok(Some(ir::Is::Ld { ty, p }))
+                Ok(ir::Is::Ld { ty, p })
             }
             Token::Store => {
                 self.advance();
@@ -309,7 +305,7 @@ impl<'a> Deser<'a> {
                 self.consume(Token::Comma)?;
                 self.consume(Token::Ptr)?;
                 let p = self.parse_op(ir::Ty::Ptr)?;
-                Ok(Some(ir::Is::St { ty, v, p }))
+                Ok(ir::Is::St { ty, v, p })
             }
             Token::Call => {
                 self.advance();
@@ -330,7 +326,7 @@ impl<'a> Deser<'a> {
                     }
                 }
                 self.consume(Token::Rparen)?;
-                Ok(Some(ir::Is::Cal { rt, f, ps }))
+                Ok(ir::Is::Cal { rt, f, ps })
             }
             Token::Phi => {
                 self.advance();
@@ -349,9 +345,9 @@ impl<'a> Deser<'a> {
                         break;
                     }
                 }
-                Ok(Some(ir::Is::Phi { ty, vs }))
+                Ok(ir::Is::Phi { ty, vs })
             }
-            _ => Ok(None),
+            t => Err(DeserialError::UnexpTok(t, self.start_loc()?)),
         }
     }
 }
@@ -362,7 +358,7 @@ mod tests {
 
     #[test]
     fn test_op_vreg() {
-        let mut deser = Deser::new("%t1");
+        let mut deser = Deserial::new("%t1");
         assert_eq!(
             deser.parse_op(ir::Ty::Ptr).unwrap(),
             ir::Op::Vreg(ir::Lid("t1"))
@@ -371,7 +367,7 @@ mod tests {
 
     #[test]
     fn test_op_glob() {
-        let mut deser = Deser::new("@t1");
+        let mut deser = Deserial::new("@t1");
         assert_eq!(
             deser.parse_op(ir::Ty::Ptr).unwrap(),
             ir::Op::Glob(ir::Gid("t1"))
@@ -380,50 +376,50 @@ mod tests {
 
     #[test]
     fn test_op_i1() {
-        let mut deser = Deser::new("1");
+        let mut deser = Deserial::new("1");
         assert_eq!(deser.parse_op(ir::Ty::I1).unwrap(), ir::Op::I1(true));
     }
 
     #[test]
     fn test_op_i8() {
-        let mut deser = Deser::new("42");
+        let mut deser = Deserial::new("42");
         assert_eq!(deser.parse_op(ir::Ty::I8).unwrap(), ir::Op::I8(42));
     }
 
     #[test]
     fn test_op_i32() {
-        let mut deser = Deser::new("67");
+        let mut deser = Deserial::new("67");
         assert_eq!(deser.parse_op(ir::Ty::I32).unwrap(), ir::Op::I32(67));
     }
 
     #[test]
     fn test_ty_i1() {
-        let mut deser = Deser::new("i1");
+        let mut deser = Deserial::new("i1");
         assert_eq!(deser.parse_ty().unwrap(), ir::Ty::I1);
     }
 
     #[test]
     fn test_ty_i8() {
-        let mut deser = Deser::new("i8");
+        let mut deser = Deserial::new("i8");
         assert_eq!(deser.parse_ty().unwrap(), ir::Ty::I8);
     }
 
     #[test]
     fn test_ty_i32() {
-        let mut deser = Deser::new("i32");
+        let mut deser = Deserial::new("i32");
         assert_eq!(deser.parse_ty().unwrap(), ir::Ty::I32);
     }
 
     #[test]
     fn test_ty_ptr() {
-        let mut deser = Deser::new("ptr");
+        let mut deser = Deserial::new("ptr");
         assert_eq!(deser.parse_ty().unwrap(), ir::Ty::Ptr);
     }
 
     #[test]
     fn test_is_sub() {
-        let mut deser = Deser::new("sub i32 %t1, 4");
-        let is = deser.try_parse_is().unwrap().unwrap();
+        let mut deser = Deserial::new("sub i32 %t1, 4");
+        let is = deser.parse_is().unwrap();
         assert_eq!(
             is,
             ir::Is::Bop {
@@ -437,8 +433,8 @@ mod tests {
 
     #[test]
     fn test_is_cmp() {
-        let mut deser = Deser::new("cmp gt i32 6, 7");
-        let is = deser.try_parse_is().unwrap().unwrap();
+        let mut deser = Deserial::new("cmp gt i32 6, 7");
+        let is = deser.parse_is().unwrap();
         assert_eq!(
             is,
             ir::Is::Cmp {
@@ -452,15 +448,15 @@ mod tests {
 
     #[test]
     fn test_is_alloca() {
-        let mut deser = Deser::new("alloca i8");
-        let is = deser.try_parse_is().unwrap().unwrap();
+        let mut deser = Deserial::new("alloca i8");
+        let is = deser.parse_is().unwrap();
         assert_eq!(is, ir::Is::Alloca { ty: ir::Ty::I8 })
     }
 
     #[test]
     fn test_is_ld() {
-        let mut deser = Deser::new("load i32, ptr %t1");
-        let is = deser.try_parse_is().unwrap().unwrap();
+        let mut deser = Deserial::new("load i32, ptr %t1");
+        let is = deser.parse_is().unwrap();
         assert_eq!(
             is,
             ir::Is::Ld {
@@ -472,8 +468,8 @@ mod tests {
 
     #[test]
     fn test_is_st() {
-        let mut deser = Deser::new("store i32 67, ptr %t1");
-        let is = deser.try_parse_is().unwrap().unwrap();
+        let mut deser = Deserial::new("store i32 67, ptr %t1");
+        let is = deser.parse_is().unwrap();
         assert_eq!(
             is,
             ir::Is::St {
@@ -486,8 +482,8 @@ mod tests {
 
     #[test]
     fn test_is_call() {
-        let mut deser = Deser::new("call i32 @foo(i8 3, i1 0, ptr %t1)");
-        let is = deser.try_parse_is().unwrap().unwrap();
+        let mut deser = Deserial::new("call i32 @foo(i8 3, i1 0, ptr %t1)");
+        let is = deser.parse_is().unwrap();
         assert_eq!(
             is,
             ir::Is::Cal {
@@ -504,8 +500,8 @@ mod tests {
 
     #[test]
     fn test_is_phi() {
-        let mut deser = Deser::new("phi i8 [3, %label1], [0, %label2]");
-        let is = deser.try_parse_is().unwrap().unwrap();
+        let mut deser = Deserial::new("phi i8 [3, %label1], [0, %label2]");
+        let is = deser.parse_is().unwrap();
         assert_eq!(
             is,
             ir::Is::Phi {
