@@ -159,7 +159,7 @@ impl<'a> Deserial<'a> {
 
     // Grammar Rules
 
-    fn parse_op(&mut self, ty: ir::Ty) -> Result<ir::Op, DeserialError> {
+    fn parse_op(&mut self, ty: &ir::Ty) -> Result<ir::Op, DeserialError> {
         match self.token()? {
             Token::Lid(id) => {
                 self.advance();
@@ -218,9 +218,9 @@ impl<'a> Deserial<'a> {
 
     fn parse_bop(&mut self, bo: ir::Bo) -> Result<ir::Is, DeserialError> {
         let ty = self.parse_ty()?;
-        let l = self.parse_op(ty)?;
+        let l = self.parse_op(&ty)?;
         self.consume(Token::Comma)?;
-        let r = self.parse_op(ty)?;
+        let r = self.parse_op(&ty)?;
         Ok(ir::Is::Bop { op: bo, ty, l, r })
     }
 
@@ -290,9 +290,9 @@ impl<'a> Deserial<'a> {
                 self.advance();
                 let co = self.parse_co()?;
                 let ty = self.parse_ty()?;
-                let l = self.parse_op(ty)?;
+                let l = self.parse_op(&ty)?;
                 self.consume(Token::Comma)?;
-                let r = self.parse_op(ty)?;
+                let r = self.parse_op(&ty)?;
                 Ok(ir::Is::Icmp { op: co, ty, l, r })
             }
             Token::Alloca => {
@@ -305,28 +305,28 @@ impl<'a> Deserial<'a> {
                 let ty = self.parse_ty()?;
                 self.consume(Token::Comma)?;
                 self.consume(Token::Ptr)?;
-                let p = self.parse_op(ir::Ty::Ptr)?;
+                let p = self.parse_op(&ir::Ty::Ptr)?;
                 Ok(ir::Is::Ld { ty, p })
             }
             Token::Store => {
                 self.advance();
                 let ty = self.parse_ty()?;
-                let v = self.parse_op(ty)?;
+                let v = self.parse_op(&ty)?;
                 self.consume(Token::Comma)?;
                 self.consume(Token::Ptr)?;
-                let p = self.parse_op(ir::Ty::Ptr)?;
+                let p = self.parse_op(&ir::Ty::Ptr)?;
                 Ok(ir::Is::St { ty, v, p })
             }
             Token::Call => {
                 self.advance();
                 let rt = self.parse_ty()?;
-                let f = self.parse_op(ir::Ty::Ptr)?;
+                let f = self.parse_op(&ir::Ty::Ptr)?;
                 self.consume(Token::Lparen)?;
                 let mut ps = Vec::new();
                 if self.token()? != Token::Rparen {
                     loop {
                         let ty = self.parse_ty()?;
-                        let p = self.parse_op(ty)?;
+                        let p = self.parse_op(&ty)?;
                         ps.push((ty, p));
                         if self.token()? == Token::Comma {
                             self.advance();
@@ -344,7 +344,7 @@ impl<'a> Deserial<'a> {
                 let mut vs = Vec::new();
                 loop {
                     self.consume(Token::Lbrack)?;
-                    let v = self.parse_op(ty)?;
+                    let v = self.parse_op(&ty)?;
                     self.consume(Token::Comma)?;
                     let lbl = self.parse_lbl()?;
                     self.consume(Token::Rbrack)?;
@@ -366,7 +366,7 @@ impl<'a> Deserial<'a> {
             Token::Ret => {
                 self.advance();
                 let ty = self.parse_ty()?;
-                let v = self.parse_op(ty)?;
+                let v = self.parse_op(&ty)?;
                 Ok(ir::Tm::Ret { ty, v })
             }
             Token::Br => {
@@ -379,7 +379,7 @@ impl<'a> Deserial<'a> {
                     }
                     Token::I1 => {
                         self.advance();
-                        let c = self.parse_op(ir::Ty::I1)?;
+                        let c = self.parse_op(&ir::Ty::I1)?;
                         self.consume(Token::Comma)?;
                         self.consume(Token::Label)?;
                         let t = self.parse_lbl()?;
@@ -439,7 +439,7 @@ mod tests {
     fn test_op_vreg() {
         let mut deser = Deserial::new("%t1");
         assert_eq!(
-            deser.parse_op(ir::Ty::Ptr).unwrap(),
+            deser.parse_op(&ir::Ty::Ptr).unwrap(),
             ir::Op::Vreg(ir::Lid("t1"))
         );
     }
@@ -448,7 +448,7 @@ mod tests {
     fn test_op_glob() {
         let mut deser = Deserial::new("@t1");
         assert_eq!(
-            deser.parse_op(ir::Ty::Ptr).unwrap(),
+            deser.parse_op(&ir::Ty::Ptr).unwrap(),
             ir::Op::Glob(ir::Gid("t1"))
         );
     }
@@ -456,19 +456,19 @@ mod tests {
     #[test]
     fn test_op_i1() {
         let mut deser = Deserial::new("1");
-        assert_eq!(deser.parse_op(ir::Ty::I1).unwrap(), ir::Op::I1(true));
+        assert_eq!(deser.parse_op(&ir::Ty::I1).unwrap(), ir::Op::I1(true));
     }
 
     #[test]
     fn test_op_i8() {
         let mut deser = Deserial::new("42");
-        assert_eq!(deser.parse_op(ir::Ty::I8).unwrap(), ir::Op::I8(42));
+        assert_eq!(deser.parse_op(&ir::Ty::I8).unwrap(), ir::Op::I8(42));
     }
 
     #[test]
     fn test_op_i32() {
         let mut deser = Deserial::new("67");
-        assert_eq!(deser.parse_op(ir::Ty::I32).unwrap(), ir::Op::I32(67));
+        assert_eq!(deser.parse_op(&ir::Ty::I32).unwrap(), ir::Op::I32(67));
     }
 
     #[test]

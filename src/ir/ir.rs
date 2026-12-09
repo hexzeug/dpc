@@ -7,7 +7,7 @@ pub struct Gid(pub &'static str);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Lbl(pub &'static str);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ty {
     I1,
     I8,
@@ -21,7 +21,7 @@ pub struct Ft {
     pub ps: Vec<Ty>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Op {
     I1(bool),
     I8(i8),
@@ -30,7 +30,7 @@ pub enum Op {
     Glob(Gid),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Bo {
     Add,
     Sub,
@@ -39,7 +39,7 @@ pub enum Bo {
     Mod,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Co {
     Lt,
     Le,
