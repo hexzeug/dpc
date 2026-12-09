@@ -198,6 +198,24 @@ impl Serial {
         }
         self.write_tm(&bb.tm);
     }
+
+    fn write_fb(&mut self, fb: &Fb) {
+        write!(self.buf, "{{").unwrap();
+        self.indent();
+        self.write_newline();
+        self.write_bb(&fb.s);
+        self.unindent();
+        self.write_newline();
+        for (lbl, bb) in fb.bs.iter() {
+            write!(self.buf, "{}:", lbl.0).unwrap();
+            self.indent();
+            self.write_newline();
+            self.write_bb(bb);
+            self.unindent();
+            self.write_newline();
+        }
+        write!(self.buf, "}}").unwrap();
+    }
 }
 
 #[cfg(test)]
@@ -402,5 +420,35 @@ mod tests {
   call i32 @exit(i32 %x)
   unreachable"
         );
+    }
+
+    #[test]
+    fn test_fb() {
+        let mut ser = Serial::new();
+        let bb = Bb {
+            is: vec![(
+                None,
+                Is::St {
+                    ty: Ty::I8,
+                    v: Op::I8(0),
+                    p: Op::Vreg(Lid("arg1")),
+                },
+            )],
+            tm: Tm::Jmp { lbl: Lbl("hang") },
+        };
+        ser.write_fb(&Fb {
+            s: bb.clone(),
+            bs: vec![(Lbl("hang"), bb)],
+        });
+        assert_eq!(
+            ser.buf,
+            "{
+  store i8 0, ptr %arg1
+  br label %hang
+hang:
+  store i8 0, ptr %arg1
+  br label %hang
+}"
+        )
     }
 }

@@ -13,14 +13,18 @@ pub enum Token {
     // identifiers
     Lid(&'static str),
     Gid(&'static str),
+    Id(&'static str),
     // literals
     IntLit(&'static str),
     // punctuation
     Comma,
+    Colon,
     Lparen,
     Rparen,
     Lbrack,
     Rbrack,
+    Lbrace,
+    Rbrace,
     Assign,
     Eof,
     // keywords
@@ -64,7 +68,8 @@ pub enum DeserialError {
 lexer!(
     Lexer -> Token;
 
-    let id = ['a' - 'z' 'A' - 'Z' '0' - '9' '_' '$' '.']+;
+    let id_char = ['a'-'z' 'A' - 'Z' '$' '.' '_' '-'];
+    let id = $id_char ($id_char | ['0' - '9'])*;
     let whitespace = [' ' '\t'];
     let newline = '\r'? '\n';
 
@@ -97,10 +102,13 @@ lexer!(
         "br" = Token::Br,
         "unreachable" = Token::Unreachable,
         ',' = Token::Comma,
+        ':' = Token::Colon,
         '(' = Token::Lparen,
         ')' = Token::Rparen,
         '[' = Token::Lbrack,
         ']' = Token::Rbrack,
+        '{' = Token::Lbrace,
+        '}' = Token::Rbrace,
         '=' = Token::Assign,
         '%' $id => |lexer| {
             let id: String = lexer.match_().chars().skip(1).collect();
@@ -113,6 +121,10 @@ lexer!(
         ['0' - '9']+ => |lexer| {
             let int = lexer.match_().to_owned();
             lexer.return_(Token::IntLit(Box::leak(int.into_boxed_str())))
+        },
+        $id => |lexer| {
+            let id: String = lexer.match_().to_owned();
+            lexer.return_(Token::Id(Box::leak(id.into_boxed_str())))
         },
     }
 );
@@ -429,6 +441,20 @@ impl<'a> Deserial<'a> {
         let tm = self.parse_tm()?;
         Ok(ir::Bb { is, tm })
     }
+
+    fn parse_fb(&mut self) -> Result<ir::Fb, DeserialError> {
+        self.consume(Token::Lbrace)?;
+        let s = self.parse_bb()?;
+        let mut bs = Vec::new();
+        while let Token::Id(id) = self.token()? {
+            self.advance();
+            self.consume(Token::Colon)?;
+            let bb = self.parse_bb()?;
+            bs.push((ir::Lbl(id), bb));
+        }
+        self.consume(Token::Rbrace)?;
+        Ok(ir::Fb { s, bs })
+    }
 }
 
 #[cfg(test)]
@@ -666,6 +692,57 @@ br label %next
                 tm: ir::Tm::Jmp {
                     lbl: ir::Lbl("next")
                 }
+            }
+        )
+    }
+
+    #[test]
+    fn test_fb() {
+        let mut deser = Deserial::new(
+            "
+{
+  br i1 %arg1, label %then, label %else
+then:
+  ret i8 1
+else:
+  ret i8 0
+}
+            ",
+        );
+        let fb = deser.parse_fb().unwrap();
+        assert_eq!(
+            fb,
+            ir::Fb {
+                s: ir::Bb {
+                    is: vec![],
+                    tm: ir::Tm::Br {
+                        c: ir::Op::Vreg(ir::Lid("arg1")),
+                        t: ir::Lbl("then"),
+                        e: ir::Lbl("else")
+                    }
+                },
+                bs: vec![
+                    (
+                        ir::Lbl("then"),
+                        ir::Bb {
+                            is: vec![],
+                            tm: ir::Tm::Ret {
+                                ty: ir::Ty::I8,
+                                v: ir::Op::I8(1)
+                            }
+                        }
+                    ),
+                    (
+                        ir::Lbl("else"),
+                        ir::Bb {
+                            is: vec![],
+                            tm: ir::Tm::Ret {
+                                ty: ir::Ty::I8,
+                                v: ir::Op::I8(0)
+                            }
+                        }
+                    )
+                ]
             }
         )
     }
