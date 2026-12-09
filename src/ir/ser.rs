@@ -4,11 +4,30 @@ use super::ir::*;
 
 pub struct Serial {
     buf: String,
+    indent: u8,
 }
 
 impl Serial {
     fn new() -> Self {
-        Self { buf: String::new() }
+        Self {
+            buf: String::new(),
+            indent: 0,
+        }
+    }
+
+    fn indent(&mut self) {
+        self.indent = self.indent.saturating_add(1);
+    }
+
+    fn unindent(&mut self) {
+        self.indent = self.indent.saturating_sub(1);
+    }
+
+    fn write_newline(&mut self) {
+        write!(self.buf, "\n").unwrap();
+        for _ in 0..self.indent {
+            write!(self.buf, "  ").unwrap();
+        }
     }
 
     fn write_lid(&mut self, lid: Lid) {
@@ -69,103 +88,115 @@ impl Serial {
         }
     }
 
-    fn write_is(&mut self, is: Is) {
+    fn write_is(&mut self, is: &Is) {
         match is {
             Is::Bop { op, ty, l, r } => {
-                self.write_bo(op);
+                self.write_bo(*op);
                 write!(self.buf, " ").unwrap();
-                self.write_ty(ty);
+                self.write_ty(*ty);
                 write!(self.buf, " ").unwrap();
-                self.write_op(l);
+                self.write_op(*l);
                 write!(self.buf, ", ").unwrap();
-                self.write_op(r);
+                self.write_op(*r);
             }
             Is::Cmp { op, ty, l, r } => {
                 write!(self.buf, "cmp ").unwrap();
-                self.write_co(op);
+                self.write_co(*op);
                 write!(self.buf, " ").unwrap();
-                self.write_ty(ty);
+                self.write_ty(*ty);
                 write!(self.buf, " ").unwrap();
-                self.write_op(l);
+                self.write_op(*l);
                 write!(self.buf, ", ").unwrap();
-                self.write_op(r);
+                self.write_op(*r);
             }
             Is::Alloca { ty } => {
                 write!(self.buf, "alloca ").unwrap();
-                self.write_ty(ty);
+                self.write_ty(*ty);
             }
             Is::Ld { ty, p } => {
                 write!(self.buf, "load ").unwrap();
-                self.write_ty(ty);
+                self.write_ty(*ty);
                 write!(self.buf, ", ptr ").unwrap();
-                self.write_op(p);
+                self.write_op(*p);
             }
             Is::St { ty, v, p } => {
                 write!(self.buf, "store ").unwrap();
-                self.write_ty(ty);
+                self.write_ty(*ty);
                 write!(self.buf, " ").unwrap();
-                self.write_op(v);
+                self.write_op(*v);
                 write!(self.buf, ", ptr ").unwrap();
-                self.write_op(p);
+                self.write_op(*p);
             }
             Is::Cal { rt, f, ps } => {
                 write!(self.buf, "call ").unwrap();
-                self.write_ty(rt);
+                self.write_ty(*rt);
                 write!(self.buf, " ").unwrap();
-                self.write_op(f);
+                self.write_op(*f);
                 write!(self.buf, "(").unwrap();
-                for (i, (ty, p)) in ps.iter().copied().enumerate() {
+                for (i, (ty, p)) in ps.iter().enumerate() {
                     if i != 0 {
                         write!(self.buf, ", ").unwrap();
                     };
-                    self.write_ty(ty);
+                    self.write_ty(*ty);
                     write!(self.buf, " ").unwrap();
-                    self.write_op(p);
+                    self.write_op(*p);
                 }
                 write!(self.buf, ")").unwrap();
             }
             Is::Phi { ty, vs } => {
                 write!(self.buf, "phi ").unwrap();
-                self.write_ty(ty);
+                self.write_ty(*ty);
                 write!(self.buf, " ").unwrap();
-                for (i, (op, lbl)) in vs.iter().copied().enumerate() {
+                for (i, (op, lbl)) in vs.iter().enumerate() {
                     if i != 0 {
                         write!(self.buf, ", ").unwrap();
                     }
                     write!(self.buf, "[").unwrap();
-                    self.write_op(op);
+                    self.write_op(*op);
                     write!(self.buf, ", ").unwrap();
-                    self.write_lbl(lbl);
+                    self.write_lbl(*lbl);
                     write!(self.buf, "]").unwrap();
                 }
             }
         }
     }
 
-    fn write_tm(&mut self, tm: Tm) {
+    fn write_tm(&mut self, tm: &Tm) {
         match tm {
             Tm::Ret { ty, v } => {
                 write!(self.buf, "ret ").unwrap();
-                self.write_ty(ty);
+                self.write_ty(*ty);
                 write!(self.buf, " ").unwrap();
-                self.write_op(v);
+                self.write_op(*v);
             }
             Tm::Jmp { lbl } => {
                 write!(self.buf, "br label ").unwrap();
-                self.write_lbl(lbl);
+                self.write_lbl(*lbl);
             }
             Tm::Br { c, t, e } => {
                 write!(self.buf, "br i1 ").unwrap();
-                self.write_op(c);
+                self.write_op(*c);
                 write!(self.buf, ", label ").unwrap();
-                self.write_lbl(t);
+                self.write_lbl(*t);
                 write!(self.buf, ", label ").unwrap();
-                self.write_lbl(e);
+                self.write_lbl(*e);
             }
             Tm::Unr => {
                 write!(self.buf, "unreachable").unwrap();
             }
         }
+    }
+
+    fn write_bb(&mut self, bb: &Bb) {
+        for (vreg, is) in bb.is.iter() {
+            if let Some(vreg) = vreg {
+                self.write_lid(*vreg);
+                write!(self.buf, " = ").unwrap();
+            }
+            self.write_is(is);
+            self.write_newline();
+        }
+        self.write_tm(&bb.tm);
     }
 }
 
@@ -239,7 +270,7 @@ mod tests {
     #[test]
     fn test_is_bop() {
         let mut ser = Serial::new();
-        ser.write_is(Is::Bop {
+        ser.write_is(&Is::Bop {
             op: Bo::Add,
             ty: Ty::I32,
             l: Op::Vreg(Lid("t1")),
@@ -251,7 +282,7 @@ mod tests {
     #[test]
     fn test_is_cmp() {
         let mut ser = Serial::new();
-        ser.write_is(Is::Cmp {
+        ser.write_is(&Is::Cmp {
             op: Co::Eq,
             ty: Ty::I32,
             l: Op::I32(0),
@@ -263,14 +294,14 @@ mod tests {
     #[test]
     fn test_is_alloca() {
         let mut ser = Serial::new();
-        ser.write_is(Is::Alloca { ty: Ty::I32 });
+        ser.write_is(&Is::Alloca { ty: Ty::I32 });
         assert_eq!(ser.buf, "alloca i32");
     }
 
     #[test]
     fn test_is_ld() {
         let mut ser = Serial::new();
-        ser.write_is(Is::Ld {
+        ser.write_is(&Is::Ld {
             ty: Ty::I32,
             p: Op::Vreg(Lid("t1")),
         });
@@ -280,7 +311,7 @@ mod tests {
     #[test]
     fn test_is_st() {
         let mut ser = Serial::new();
-        ser.write_is(Is::St {
+        ser.write_is(&Is::St {
             ty: Ty::I8,
             v: Op::I8(4),
             p: Op::Vreg(Lid("t1")),
@@ -291,7 +322,7 @@ mod tests {
     #[test]
     fn test_is_call() {
         let mut ser = Serial::new();
-        ser.write_is(Is::Cal {
+        ser.write_is(&Is::Cal {
             rt: Ty::I8,
             f: Op::Glob(Gid("foo")),
             ps: vec![(Ty::I32, Op::I32(10)), (Ty::I1, Op::I1(true))],
@@ -302,7 +333,7 @@ mod tests {
     #[test]
     fn test_is_phi() {
         let mut ser = Serial::new();
-        ser.write_is(Is::Phi {
+        ser.write_is(&Is::Phi {
             ty: Ty::I32,
             vs: vec![
                 (Op::I32(2), Lbl("label1")),
@@ -315,7 +346,7 @@ mod tests {
     #[test]
     fn test_tm_ret() {
         let mut ser = Serial::new();
-        ser.write_tm(Tm::Ret {
+        ser.write_tm(&Tm::Ret {
             ty: Ty::I8,
             v: Op::I8(3),
         });
@@ -325,14 +356,14 @@ mod tests {
     #[test]
     fn test_tm_jmp() {
         let mut ser = Serial::new();
-        ser.write_tm(Tm::Jmp { lbl: Lbl("next") });
+        ser.write_tm(&Tm::Jmp { lbl: Lbl("next") });
         assert_eq!(ser.buf, "br label %next")
     }
 
     #[test]
     fn test_tm_br() {
         let mut ser = Serial::new();
-        ser.write_tm(Tm::Br {
+        ser.write_tm(&Tm::Br {
             c: Op::I1(true),
             t: Lbl("then"),
             e: Lbl("else"),
@@ -343,7 +374,33 @@ mod tests {
     #[test]
     fn test_tm_unr() {
         let mut ser = Serial::new();
-        ser.write_tm(Tm::Unr);
+        ser.write_tm(&Tm::Unr);
         assert_eq!(ser.buf, "unreachable")
+    }
+
+    #[test]
+    fn test_bb() {
+        let mut ser = Serial::new();
+        ser.indent();
+        ser.write_bb(&Bb {
+            is: vec![
+                (Some(Lid("x")), Is::Alloca { ty: Ty::I32 }),
+                (
+                    None,
+                    Is::Cal {
+                        rt: Ty::I32,
+                        f: Op::Glob(Gid("exit")),
+                        ps: vec![(Ty::I32, Op::Vreg(Lid("x")))],
+                    },
+                ),
+            ],
+            tm: Tm::Unr,
+        });
+        assert_eq!(
+            ser.buf,
+            "%x = alloca i32
+  call i32 @exit(i32 %x)
+  unreachable"
+        );
     }
 }

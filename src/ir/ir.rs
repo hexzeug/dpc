@@ -17,8 +17,8 @@ pub enum Ty {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ft {
-    rt: Ty,
-    ps: Vec<Ty>,
+    pub rt: Ty,
+    pub ps: Vec<Ty>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,24 +70,24 @@ pub enum Tm {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bb {
-    is: Vec<(Option<Lid>, Is)>,
-    tm: Tm,
+    pub is: Vec<(Option<Lid>, Is)>,
+    pub tm: Tm,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fb {
-    s: Bb,
-    bs: Vec<(Lbl, Bb)>,
+    pub s: Bb,
+    pub bs: Vec<(Lbl, Bb)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fn {
-    ty: Ft,
-    ps: Vec<Lid>,
-    fb: Fb,
+    pub ty: Ft,
+    pub ps: Vec<Lid>,
+    pub fb: Fb,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prog {
-    fdefs: Vec<(Gid, Fn)>,
+    pub fdefs: Vec<(Gid, Fn)>,
 }

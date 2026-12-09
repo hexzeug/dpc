@@ -21,6 +21,7 @@ pub enum Token {
     Rparen,
     Lbrack,
     Rbrack,
+    Assign,
     Eof,
     // keywords
     I1,
@@ -65,10 +66,10 @@ lexer!(
 
     let id = ['a' - 'z' 'A' - 'Z' '0' - '9' '_' '$' '.']+;
     let whitespace = [' ' '\t'];
-    let newline = '\n' | "\r\n";
+    let newline = '\r'? '\n';
 
     rule Init {
-        $whitespace,
+        $whitespace | $newline,
         $ = Token::Eof,
         "i1" = Token::I1,
         "i8" = Token::I8,
@@ -100,6 +101,7 @@ lexer!(
         ')' = Token::Rparen,
         '[' = Token::Lbrack,
         ']' = Token::Rbrack,
+        '=' = Token::Assign,
         '%' $id => |lexer| {
             let id: String = lexer.match_().chars().skip(1).collect();
             lexer.return_(Token::Lid(Box::leak(id.into_boxed_str())))
@@ -396,6 +398,37 @@ impl<'a> Deserial<'a> {
             t => Err(DeserialError::UnexpTok(t, self.start_loc()?)),
         }
     }
+
+    fn parse_bb(&mut self) -> Result<ir::Bb, DeserialError> {
+        let mut is = Vec::new();
+        loop {
+            match self.token()? {
+                Token::Lid(id) => {
+                    self.advance();
+                    self.consume(Token::Assign)?;
+                    let i = self.parse_is()?;
+                    is.push((Some(ir::Lid(id)), i));
+                }
+                Token::Add
+                | Token::Sub
+                | Token::Mul
+                | Token::Div
+                | Token::Mod
+                | Token::Cmp
+                | Token::Alloca
+                | Token::Load
+                | Token::Store
+                | Token::Call
+                | Token::Phi => {
+                    let i = self.parse_is()?;
+                    is.push((None, i));
+                }
+                _ => break,
+            }
+        }
+        let tm = self.parse_tm()?;
+        Ok(ir::Bb { is, tm })
+    }
 }
 
 #[cfg(test)]
@@ -604,5 +637,36 @@ mod tests {
         let mut deser = Deserial::new("unreachable");
         let tm = deser.parse_tm().unwrap();
         assert_eq!(tm, ir::Tm::Unr)
+    }
+
+    #[test]
+    fn test_bb() {
+        let mut deser = Deserial::new(
+            "
+%x = alloca i8
+store i8 0, ptr %x
+br label %next
+            ",
+        );
+        let bb = deser.parse_bb().unwrap();
+        assert_eq!(
+            bb,
+            ir::Bb {
+                is: vec![
+                    (Some(ir::Lid("x")), ir::Is::Alloca { ty: ir::Ty::I8 }),
+                    (
+                        None,
+                        ir::Is::St {
+                            ty: ir::Ty::I8,
+                            v: ir::Op::I8(0),
+                            p: ir::Op::Vreg(ir::Lid("x"))
+                        }
+                    )
+                ],
+                tm: ir::Tm::Jmp {
+                    lbl: ir::Lbl("next")
+                }
+            }
+        )
     }
 }
