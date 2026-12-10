@@ -53,6 +53,7 @@ pub enum Token {
     Ret,
     Br,
     Unreachable,
+    Define,
 }
 
 #[derive(Debug, Error)]
@@ -101,6 +102,7 @@ lexer!(
         "ret" = Token::Ret,
         "br" = Token::Br,
         "unreachable" = Token::Unreachable,
+        "define" = Token::Define,
         ',' = Token::Comma,
         ':' = Token::Colon,
         '(' = Token::Lparen,
@@ -171,16 +173,28 @@ impl<'a> Deserial<'a> {
 
     // Grammar Rules
 
+    fn parse_lid(&mut self) -> Result<ir::Lid, DeserialError> {
+        if let Token::Lid(id) = self.token()? {
+            self.advance();
+            Ok(ir::Lid(id))
+        } else {
+            Err(DeserialError::UnexpTok(self.token()?, self.start_loc()?))
+        }
+    }
+
+    fn parse_gid(&mut self) -> Result<ir::Gid, DeserialError> {
+        if let Token::Gid(id) = self.token()? {
+            self.advance();
+            Ok(ir::Gid(id))
+        } else {
+            Err(DeserialError::UnexpTok(self.token()?, self.start_loc()?))
+        }
+    }
+
     fn parse_op(&mut self, ty: &ir::Ty) -> Result<ir::Op, DeserialError> {
         match self.token()? {
-            Token::Lid(id) => {
-                self.advance();
-                Ok(ir::Op::Vreg(ir::Lid(id)))
-            }
-            Token::Gid(id) => {
-                self.advance();
-                Ok(ir::Op::Glob(ir::Gid(id)))
-            }
+            Token::Lid(_) => Ok(ir::Op::Vreg(self.parse_lid()?)),
+            Token::Gid(_) => Ok(ir::Op::Glob(self.parse_gid()?)),
             Token::IntLit(s) => {
                 self.advance();
                 match ty {
@@ -415,11 +429,11 @@ impl<'a> Deserial<'a> {
         let mut is = Vec::new();
         loop {
             match self.token()? {
-                Token::Lid(id) => {
-                    self.advance();
+                Token::Lid(_) => {
+                    let lid = self.parse_lid()?;
                     self.consume(Token::Assign)?;
                     let i = self.parse_is()?;
-                    is.push((Some(ir::Lid(id)), i));
+                    is.push((Some(lid), i));
                 }
                 Token::Add
                 | Token::Sub
@@ -454,6 +468,38 @@ impl<'a> Deserial<'a> {
         }
         self.consume(Token::Rbrace)?;
         Ok(ir::Fb { s, bs })
+    }
+
+    fn parse_fn(&mut self) -> Result<(ir::Gid, ir::Fn), DeserialError> {
+        self.consume(Token::Define)?;
+        let rt = self.parse_ty()?;
+        let n = self.parse_gid()?;
+        self.consume(Token::Lparen)?;
+        let mut ts = Vec::new();
+        let mut ps = Vec::new();
+        if self.token()? != Token::Rparen {
+            loop {
+                let ty = self.parse_ty()?;
+                let p = self.parse_lid()?;
+                ts.push(ty);
+                ps.push(p);
+                if self.token()? == Token::Comma {
+                    self.advance();
+                } else {
+                    break;
+                }
+            }
+        }
+        self.consume(Token::Rparen)?;
+        let fb = self.parse_fb()?;
+        Ok((
+            n,
+            ir::Fn {
+                ty: ir::Ft { rt, ps: ts },
+                ps,
+                fb,
+            },
+        ))
     }
 }
 
@@ -743,6 +789,48 @@ else:
                         }
                     )
                 ]
+            }
+        )
+    }
+
+    #[test]
+    fn test_fn() {
+        let mut des = Deserial::new(
+            "
+define i32 @add(i32 %a, i32 %b) {
+  %r = add i32 %a, %b
+  ret i32 %r
+}
+            ",
+        );
+        let (gid, f) = des.parse_fn().unwrap();
+        assert_eq!(gid, ir::Gid("add"));
+        assert_eq!(
+            f,
+            ir::Fn {
+                ty: ir::Ft {
+                    rt: ir::Ty::I32,
+                    ps: vec![ir::Ty::I32, ir::Ty::I32]
+                },
+                ps: vec![ir::Lid("a"), ir::Lid("b")],
+                fb: ir::Fb {
+                    s: ir::Bb {
+                        is: vec![(
+                            Some(ir::Lid("r")),
+                            ir::Is::Bop {
+                                op: ir::Bo::Add,
+                                ty: ir::Ty::I32,
+                                l: ir::Op::Vreg(ir::Lid("a")),
+                                r: ir::Op::Vreg(ir::Lid("b"))
+                            }
+                        )],
+                        tm: ir::Tm::Ret {
+                            ty: ir::Ty::I32,
+                            v: ir::Op::Vreg(ir::Lid("r"))
+                        }
+                    },
+                    bs: vec![]
+                }
             }
         )
     }

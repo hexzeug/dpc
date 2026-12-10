@@ -216,6 +216,24 @@ impl Serial {
         }
         write!(self.buf, "}}").unwrap();
     }
+
+    fn write_fn(&mut self, n: Gid, f: &Fn) {
+        write!(self.buf, "define ").unwrap();
+        self.write_ty(&f.ty.rt);
+        write!(self.buf, " ").unwrap();
+        self.write_gid(n);
+        write!(self.buf, "(").unwrap();
+        for (i, (t, p)) in f.ty.ps.iter().zip(f.ps.iter()).enumerate() {
+            if i != 0 {
+                write!(self.buf, ", ").unwrap();
+            }
+            self.write_ty(t);
+            write!(self.buf, " ").unwrap();
+            self.write_lid(*p);
+        }
+        write!(self.buf, ") ").unwrap();
+        self.write_fb(&f.fb);
+    }
 }
 
 #[cfg(test)]
@@ -448,6 +466,34 @@ mod tests {
 hang:
   store i8 0, ptr %arg1
   br label %hang
+}"
+        )
+    }
+
+    #[test]
+    fn test_fn() {
+        let mut ser = Serial::new();
+        ser.write_fn(
+            Gid("foo"),
+            &Fn {
+                ty: Ft {
+                    rt: Ty::I32,
+                    ps: vec![Ty::I32, Ty::I1],
+                },
+                ps: vec![Lid("arg1"), Lid("arg2")],
+                fb: Fb {
+                    s: Bb {
+                        is: vec![],
+                        tm: Tm::Unr,
+                    },
+                    bs: vec![],
+                },
+            },
+        );
+        assert_eq!(
+            ser.buf,
+            "define i32 @foo(i32 %arg1, i1 %arg2) {
+  unreachable
 }"
         )
     }
