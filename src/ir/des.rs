@@ -136,6 +136,11 @@ pub struct Deserial<'a> {
 }
 
 impl<'a> Deserial<'a> {
+    pub fn deserialize(input: &'a str) -> Result<ir::Pr, DeserialError> {
+        let mut des = Self::new(input);
+        des.parse_pr()
+    }
+
     fn new(input: &'a str) -> Self {
         Self {
             lexer: Lexer::new(input).peekable(),
@@ -501,6 +506,18 @@ impl<'a> Deserial<'a> {
             },
         ))
     }
+
+    fn parse_pr(&mut self) -> Result<ir::Pr, DeserialError> {
+        let mut fdefs = Vec::new();
+        loop {
+            match self.token()? {
+                Token::Define => fdefs.push(self.parse_fn()?),
+                _ => break,
+            }
+        }
+        self.consume(Token::Eof)?;
+        Ok(ir::Pr { fdefs })
+    }
 }
 
 #[cfg(test)]
@@ -831,6 +848,41 @@ define i32 @add(i32 %a, i32 %b) {
                     },
                     bs: vec![]
                 }
+            }
+        )
+    }
+
+    #[test]
+    fn test_pr() {
+        let mut des = Deserial::new(
+            "
+define i1 @a() {
+  unreachable
+}
+define i1 @b() {
+  unreachable
+}
+            ",
+        );
+        let f = ir::Fn {
+            ty: ir::Ft {
+                rt: ir::Ty::I1,
+                ps: vec![],
+            },
+            ps: vec![],
+            fb: ir::Fb {
+                s: ir::Bb {
+                    is: vec![],
+                    tm: ir::Tm::Unr,
+                },
+                bs: vec![],
+            },
+        };
+        let pr = des.parse_pr().unwrap();
+        assert_eq!(
+            pr,
+            ir::Pr {
+                fdefs: vec![(ir::Gid("a"), f.clone()), (ir::Gid("b"), f)]
             }
         )
     }

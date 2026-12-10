@@ -8,6 +8,12 @@ pub struct Serial {
 }
 
 impl Serial {
+    pub fn serialize(pr: &Pr) -> String {
+        let mut ser = Self::new();
+        ser.write_pr(pr);
+        ser.buf
+    }
+
     fn new() -> Self {
         Self {
             buf: String::new(),
@@ -233,6 +239,17 @@ impl Serial {
         }
         write!(self.buf, ") ").unwrap();
         self.write_fb(&f.fb);
+    }
+
+    fn write_pr(&mut self, pr: &Pr) {
+        for (i, (n, f)) in pr.fdefs.iter().enumerate() {
+            if i != 0 {
+                self.write_newline();
+                self.write_newline();
+            }
+            self.write_fn(*n, f);
+        }
+        self.write_newline();
     }
 }
 
@@ -496,5 +513,38 @@ hang:
   unreachable
 }"
         )
+    }
+
+    #[test]
+    fn test_pr() {
+        let mut ser = Serial::new();
+        let f = Fn {
+            ty: Ft {
+                rt: Ty::I1,
+                ps: vec![],
+            },
+            ps: vec![],
+            fb: Fb {
+                s: Bb {
+                    is: vec![],
+                    tm: Tm::Unr,
+                },
+                bs: vec![],
+            },
+        };
+        ser.write_pr(&Pr {
+            fdefs: vec![(Gid("foo"), f.clone()), (Gid("bar"), f)],
+        });
+        assert_eq!(
+            ser.buf,
+            "define i1 @foo() {
+  unreachable
+}
+
+define i1 @bar() {
+  unreachable
+}
+"
+        );
     }
 }

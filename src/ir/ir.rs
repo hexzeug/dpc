@@ -88,6 +88,6 @@ pub struct Fn {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Prog {
+pub struct Pr {
     pub fdefs: Vec<(Gid, Fn)>,
 }
