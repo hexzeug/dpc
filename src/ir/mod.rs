@@ -1,3 +1,7 @@
-mod des;
+pub mod des;
 mod ir;
-mod ser;
+pub mod ser;
+
+pub use des::Deserial;
+pub use ir::*;
+pub use ser::Serial;

@@ -1,0 +1,11 @@
+define i32 @fact(i32 %n) {
+  %x = icmp le i32 %n, 0
+  br i1 %x, label %base, label %rec
+base:
+  ret i32 1
+rec:
+  %predn = sub i32 %n, 1
+  %predf = call i32 @fact(i32 %predn)
+  %f = mul i32 %n, %predf
+  ret i32 %f
+}

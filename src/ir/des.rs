@@ -68,6 +68,7 @@ pub enum DeserialError {
 
 lexer!(
     Lexer -> Token;
+    type Error = ();
 
     let id_char = ['a'-'z' 'A' - 'Z' '$' '.' '_' '-'];
     let id = $id_char ($id_char | ['0' - '9'])*;
