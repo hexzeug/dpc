@@ -125,6 +125,7 @@ mov $2, $4
 * `mem`: One of
     + Alloca slot
     + Spill slot
+    + Param slot
     + Call site id relative argument/return slot
 * `label`: Block or function label
 * `call_site_id`: Slot that contains a whole call frame
