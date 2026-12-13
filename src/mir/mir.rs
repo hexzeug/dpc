@@ -33,7 +33,6 @@ pub enum Opcode {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Imm {
-    I1(bool),
     I8(i8),
     I32(i32),
 }
