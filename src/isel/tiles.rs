@@ -8,6 +8,7 @@ pub fn tiles() -> Vec<Tile> {
                 l_pat: Pat::Leaf,
                 r_pat: Pat::Leaf,
             },
+            cost: 4,
             binds: vec![
                 InstrBind {
                     opcode: mir::Opcode::Mov,
@@ -36,6 +37,7 @@ pub fn tiles() -> Vec<Tile> {
                 l_pat: Pat::Leaf,
                 r_pat: Pat::Leaf,
             },
+            cost: 4,
             binds: vec![
                 InstrBind {
                     opcode: mir::Opcode::Mov,
@@ -64,6 +66,7 @@ pub fn tiles() -> Vec<Tile> {
                 l_pat: Pat::Leaf,
                 r_pat: Pat::Leaf,
             },
+            cost: 3,
             binds: vec![
                 InstrBind {
                     opcode: mir::Opcode::Mov,
@@ -85,6 +88,7 @@ pub fn tiles() -> Vec<Tile> {
         },
         Tile {
             pat: IsPat::Br { c_pat: Pat::Leaf },
+            cost: 2,
             binds: vec![
                 InstrBind {
                     opcode: mir::Opcode::Jif,
@@ -93,6 +97,23 @@ pub fn tiles() -> Vec<Tile> {
                 InstrBind {
                     opcode: mir::Opcode::Jmp,
                     operands: vec![OpBind::Match(2)],
+                },
+            ],
+        },
+        Tile {
+            pat: IsPat::Ret { v_pat: Pat::Leaf },
+            cost: 2,
+            binds: vec![
+                InstrBind {
+                    opcode: mir::Opcode::Mov,
+                    operands: vec![
+                        OpBind::Match(0),
+                        OpBind::Const(mir::Operand::Mem(mir::Mem::Ret)),
+                    ],
+                },
+                InstrBind {
+                    opcode: mir::Opcode::Ret,
+                    operands: vec![],
                 },
             ],
         },

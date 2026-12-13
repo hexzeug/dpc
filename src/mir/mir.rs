@@ -43,6 +43,7 @@ pub enum Mem {
     Spill(u32),
     Param(u32),
     CallSiteFrame { id: u32, idx: Option<u32> },
+    Ret,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -61,5 +61,6 @@ pub struct InstrBind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tile {
     pub pat: IsPat,
+    pub cost: u32,
     pub binds: Vec<InstrBind>,
 }
