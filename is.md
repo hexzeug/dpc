@@ -108,9 +108,9 @@ mov $2, $4
 ## List of instructions
 
 * `mov <src:vreg|mem|score|imm>, <dst:vreg|mem|score>`
-* `add <src:score>, <dst:score>`
-* `setlt <lhs:score>, <rhs:score>, <dst:vreg|mem|score>`
-* `jif <dst:label>, <cnd:vreg|mem|score>`
+* `add <dst:score>, <src:score>`
+* `setlt <dst:vreg|mem|score>, <lhs:score>, <rhs:score>`
+* `jif <cnd:vreg|mem|score>, <dst:label>`
 * `jmp <dst:label>`
 * `enter [csi:call_site_id]`
 * `call <fun:label>`

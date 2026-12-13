@@ -1,0 +1,49 @@
+use crate::{ir, mir};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pat {
+    Is(Box<IsPat>),
+    Op(OpPat),
+    Leaf,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpPat {
+    I1,
+    I8,
+    I32,
+    Vreg,
+    Glob,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IsPat {
+    Leaf,
+    Bop { bo: ir::Bo, l: Pat, r: Pat },
+    Icmp { co: ir::Co, l: Pat, r: Pat },
+    Alloca,
+    Ld { p: Pat },
+    St { v: Pat, p: Pat },
+    Ret { v: Pat },
+    Jmp,
+    Br { c: Pat },
+    Unr,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpBind {
+    Match(u32),
+    Const(mir::Operand),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstrBind {
+    pub opcode: mir::Opcode,
+    pub operands: Vec<OpBind>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tile {
+    pub pat: IsPat,
+    pub binds: Vec<InstrBind>,
+}
