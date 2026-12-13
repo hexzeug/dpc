@@ -1,3 +1,4 @@
+pub mod env;
 mod isel;
 pub mod tile;
 pub mod tiles;
