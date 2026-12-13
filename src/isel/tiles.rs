@@ -4,9 +4,9 @@ pub fn tiles() -> Vec<Tile> {
     vec![
         Tile {
             pat: IsPat::Bop {
-                bo: ir::Bo::Sub,
-                l: Pat::Leaf,
-                r: Pat::Leaf,
+                op_pat: ir::Bo::Sub,
+                l_pat: Pat::Leaf,
+                r_pat: Pat::Leaf,
             },
             binds: vec![
                 InstrBind {
@@ -32,9 +32,9 @@ pub fn tiles() -> Vec<Tile> {
         },
         Tile {
             pat: IsPat::Bop {
-                bo: ir::Bo::Mul,
-                l: Pat::Leaf,
-                r: Pat::Leaf,
+                op_pat: ir::Bo::Mul,
+                l_pat: Pat::Leaf,
+                r_pat: Pat::Leaf,
             },
             binds: vec![
                 InstrBind {
@@ -60,9 +60,9 @@ pub fn tiles() -> Vec<Tile> {
         },
         Tile {
             pat: IsPat::Icmp {
-                co: ir::Co::Le,
-                l: Pat::Leaf,
-                r: Pat::Leaf,
+                op_pat: ir::Co::Le,
+                l_pat: Pat::Leaf,
+                r_pat: Pat::Leaf,
             },
             binds: vec![
                 InstrBind {
@@ -84,7 +84,7 @@ pub fn tiles() -> Vec<Tile> {
             ],
         },
         Tile {
-            pat: IsPat::Br { c: Pat::Leaf },
+            pat: IsPat::Br { c_pat: Pat::Leaf },
             binds: vec![
                 InstrBind {
                     opcode: mir::Opcode::Jif,

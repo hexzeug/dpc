@@ -18,15 +18,31 @@ pub enum OpPat {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IsPat {
-    Leaf,
-    Bop { bo: ir::Bo, l: Pat, r: Pat },
-    Icmp { co: ir::Co, l: Pat, r: Pat },
+    Bop {
+        op_pat: ir::Bo,
+        l_pat: Pat,
+        r_pat: Pat,
+    },
+    Icmp {
+        op_pat: ir::Co,
+        l_pat: Pat,
+        r_pat: Pat,
+    },
     Alloca,
-    Ld { p: Pat },
-    St { v: Pat, p: Pat },
-    Ret { v: Pat },
+    Ld {
+        p_pat: Pat,
+    },
+    St {
+        v_pat: Pat,
+        p_pat: Pat,
+    },
+    Ret {
+        v_pat: Pat,
+    },
     Jmp,
-    Br { c: Pat },
+    Br {
+        c_pat: Pat,
+    },
     Unr,
 }
 
