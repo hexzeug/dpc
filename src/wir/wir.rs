@@ -1,6 +1,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Opc {
     Param,
+    Label,
     Add,
     Sub,
     Mul,
@@ -57,11 +58,11 @@ pub struct Ins {
 pub struct Fun {
     pub ret: Typ,
     pub inss: Vec<Ins>,
-    pub lcls: Vec<Option<&'static str>>,
+    pub symmap: Vec<Option<&'static str>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prg {
     pub funs: Vec<Fun>,
-    pub gbls: Vec<&'static str>,
+    pub symmap: Vec<Option<&'static str>>,
 }

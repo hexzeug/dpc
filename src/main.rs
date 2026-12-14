@@ -1,4 +1,4 @@
-use dpc::ir;
+use dpc::{ir, wir};
 
 fn main() {
     let args = std::env::args().collect::<Vec<_>>();
@@ -7,4 +7,6 @@ fn main() {
     let pr = ir::Deserial::deserialize(&input_string).unwrap();
     let output_string = ir::Serial::serialize(&pr);
     print!("{}", output_string);
+    let prg = wir::wkng::weaken(&pr);
+    println!("{:#?}", prg);
 }

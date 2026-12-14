@@ -27,6 +27,10 @@ impl SymTbl {
         id
     }
 
+    pub fn lookup(&self, sym: &'static str) -> Option<u32> {
+        self.tbl.get(sym).copied()
+    }
+
     pub fn into_map(self) -> Vec<Option<&'static str>> {
         self.map
     }
